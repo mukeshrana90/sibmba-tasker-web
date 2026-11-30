@@ -6,6 +6,30 @@
  */
 export const ASSET_COMPLIANCE_TYPES = ["insurance", "rego", "roadworthy", "taxi_permit"];
 export const OPERATOR_COMPLIANCE_TYPES = ["licence", "medical"];
+/**
+ * 27 Nov 2026 (client): Zimbabwe driving licences are mostly open-ended; only commercial
+ * drivers have a retest date. Licence copies carry licence_category: "ordinary" (no date)
+ * or "commercial" (retest / expiry date required). Mirrors backend licenceCategoryOf.
+ */
+export const LICENCE_CATEGORIES = [
+  { value: "ordinary", label: "Ordinary", hint: "No expiry" },
+  { value: "commercial", label: "Commercial", hint: "Has a retest date" },
+];
+export function licenceCategoryOf(category, expires) {
+  const v = String(category || "").toLowerCase();
+  if (v === "ordinary" || v === "commercial") return v;
+  return expiryYmd(expires) ? "commercial" : "ordinary";
+}
+/** Must this operator document carry an expiry? (`entry` = { licence_category, expires }) */
+export function operatorDocNeedsExpiry(type, entry) {
+  if (!OPERATOR_COMPLIANCE_TYPES.includes(type)) return false;
+  if (type === "licence") return licenceCategoryOf(entry?.licence_category, entry?.expires) === "commercial";
+  return true;
+}
+/** Date label: a commercial licence names its retest date. */
+export function expiryLabelFor(type) {
+  return type === "licence" ? "Retest / expiry date" : "Expiry date";
+}
 export const REMINDER_HINT = "Reminders go to you and the operator 30, 14, 7 and 1 days before expiry.";
 
 const DAY = 86400000;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import LogisticsActions from "../Redux/Actions/LogisticsActions";
 import LogisticsPhoneInput from "./LogisticsPhoneInput";
+import { checkInviteEmail } from "../utils/emailCheck";
 
 /** Blank operator block for the Add equipment form. */
 export const emptyUnitOperator = () => ({
@@ -10,6 +11,8 @@ export const emptyUnitOperator = () => ({
   email: "",
   country_code: "+263",
   phone_number: "",
+  email_error: "",
+  email_suggestion: "",
   face: null,
   face_preview: "",
   docs: {},
@@ -28,6 +31,19 @@ export default function LogisticsUnitOperatorStep({ mode, value, onChange }) {
   }, [dispatch, mode]);
 
   const patch = (next) => onChange({ ...value, ...next });
+
+  // 27 Nov 2026: check the email when the owner leaves the field, so a bad or
+  // already-used email is caught before the unit is saved
+  const checkEmailNow = async () => {
+    const typed = String(value.email || "").trim();
+    if (!typed) return;
+    const r = await checkInviteEmail({ email: typed, phone_number: value.phone_number, country_code: value.country_code });
+    onChange((cur) =>
+      String(cur.email || "").trim() !== typed
+        ? cur
+        : { ...cur, email_error: r.ok ? "" : r.message, email_suggestion: r.ok ? "" : r.suggestion || "" }
+    );
+  };
 
   if (mode === "existing") {
     return (
@@ -54,7 +70,32 @@ export default function LogisticsUnitOperatorStep({ mode, value, onChange }) {
       </label>
       <label className="log-field" data-field="op_email">
         <span className="log-fl">Operator's email <span className="log-req">*</span></span>
-        <input type="email" value={value.email} onChange={(e) => patch({ email: e.target.value })} placeholder="name@example.com" data-testid="unit-op-email" />
+        <input
+          type="email"
+          value={value.email}
+          onChange={(e) => patch({ email: e.target.value, email_error: "", email_suggestion: "" })}
+          onBlur={checkEmailNow}
+          placeholder="name@example.com"
+          aria-invalid={value.email_error ? "true" : undefined}
+          data-testid="unit-op-email"
+        />
+        {value.email_error ? (
+          <span className="log-field-error" data-testid="unit-op-email-error">
+            {value.email_error}
+            {value.email_suggestion ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="log-link-btn"
+                  onClick={() => patch({ email: value.email_suggestion, email_error: "", email_suggestion: "" })}
+                >
+                  Use {value.email_suggestion}
+                </button>
+              </>
+            ) : null}
+          </span>
+        ) : null}
       </label>
       <div className="log-field">
         <label className="log-fl" htmlFor="unit-op-phone">Phone</label>

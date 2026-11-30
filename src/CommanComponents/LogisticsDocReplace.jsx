@@ -2,6 +2,7 @@ import { useState } from "react";
 import { DOC_ACCEPT, keepAllowedFiles } from "../utils/uploadLimits";
 import { docNeedsReplace, tomorrowYmd } from "../utils/docExpiry";
 import LogisticsDateInput from "./LogisticsDateInput";
+import LogisticsLicenceCategory from "./LogisticsLicenceCategory";
 
 /**
  * Item 18: one-tap "Replace document" on a rejected or expired document. Picks
@@ -9,9 +10,13 @@ import LogisticsDateInput from "./LogisticsDateInput";
  * only that file (it goes back to Pending check).
  * onUpload(file, expires) resolves true when saved.
  */
-export default function LogisticsDocReplace({ doc, type, label, needsExpiry = false, onUpload }) {
+export default function LogisticsDocReplace({ doc, type, label, needsExpiry = false, licenceCategory, onUpload }) {
   const [file, setFile] = useState(null);
   const [expires, setExpires] = useState("");
+  // 27 Nov 2026: a licence asks Ordinary (no date) / Commercial (retest date)
+  const isLicence = type === "licence";
+  const [category, setCategory] = useState(licenceCategory || "ordinary");
+  const dateNeeded = isLicence ? category === "commercial" : needsExpiry;
   const [busy, setBusy] = useState(false);
 
   if (!docNeedsReplace(doc)) return null;
@@ -19,7 +24,7 @@ export default function LogisticsDocReplace({ doc, type, label, needsExpiry = fa
   const send = async (f, date) => {
     setBusy(true);
     try {
-      const ok = await onUpload(f, date);
+      const ok = await onUpload(f, date, isLicence ? category : undefined);
       if (ok) {
         setFile(null);
         setExpires("");
@@ -33,21 +38,33 @@ export default function LogisticsDocReplace({ doc, type, label, needsExpiry = fa
     return (
       <div className="log-doc-replace__confirm" data-testid="doc-replace-confirm">
         <p className="log-hint">
-          {file.name} · pick the {String(label || "document").toLowerCase()} expiry date
+          {file.name}
+          {dateNeeded ? ` · pick the ${isLicence ? "retest" : String(label || "document").toLowerCase() + " expiry"} date` : ""}
         </p>
-        <LogisticsDateInput
-          pickerOnly
-          value={expires}
-          min={tomorrowYmd()}
-          onChange={(e) => setExpires(e.target.value)}
-        />
+        {isLicence ? (
+          <LogisticsLicenceCategory
+            value={category}
+            onChange={(c) => {
+              setCategory(c);
+              if (c === "ordinary") setExpires("");
+            }}
+          />
+        ) : null}
+        {dateNeeded ? (
+          <LogisticsDateInput
+            pickerOnly
+            value={expires}
+            min={tomorrowYmd()}
+            onChange={(e) => setExpires(e.target.value)}
+          />
+        ) : null}
         <div className="log-doc-replace__btns">
           <button
             type="button"
             className="logistics-cta logistics-cta--primary"
             data-testid="doc-replace-upload"
-            disabled={busy || !expires}
-            onClick={() => send(file, expires)}
+            disabled={busy || (dateNeeded && !expires)}
+            onClick={() => send(file, dateNeeded ? expires : "")}
           >
             {busy ? "Uploading…" : "Upload"}
           </button>

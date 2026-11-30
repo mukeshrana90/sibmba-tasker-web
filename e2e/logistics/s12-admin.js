@@ -283,20 +283,15 @@ const LEAK_RE = /"(otp|email_otp|phone_otp|whatsapp_otp|password|device_token)"\
 
   L.sec("12.8 Equipment Owners page — list, badge, profile tabs");
   const ownersTxt = await visit("/logistics-owners", "Equipment Owners");
-  L.check(/Set Badge/.test(ownersTxt) && /Status/.test(ownersTxt) && pagedOk(ownersTxt), "owners table has Set Badge + Status + 10 per page");
+  // 27 Nov 2026: the badge is automatic — a status column, no Set button
+  L.check(/Verified badge/i.test(ownersTxt) && /Status/.test(ownersTxt) && pagedOk(ownersTxt), "owners table has Verified badge + Status + 10 per page");
   await a.page.locator('input[type="search"]').first().fill(ownerEmail);
   await a.page.waitForTimeout(1500);
   const row = a.page.locator("tbody tr", { hasText: ownerEmail });
   L.check((await row.count()) === 1, "search by email finds the owner");
-  const badgeBtn = row.locator("button", { hasText: /Verified Badge/ });
-  if ((await badgeBtn.innerText()).includes("Remove")) {
-    await badgeBtn.click(); await a.page.locator(".modal.show button", { hasText: "Yes" }).click(); await a.page.waitForTimeout(1200);
-  }
-  await row.locator("button", { hasText: "Set Verified Badge" }).click();
-  await a.page.locator(".modal.show button", { hasText: "Yes" }).click();
-  L.check(await L.waitText(a, /Verified badge set/), "Set Verified Badge → toast");
-  await a.page.waitForTimeout(800);
-  L.check(/Remove Verified Badge/.test(await row.innerText()), "row now offers Remove Verified Badge");
+  // Approved company with verified documents → the row shows the badge by itself (s44 covers on/off)
+  L.check((await row.locator("button", { hasText: /Verified Badge/ }).count()) === 0, "no Set / Remove Verified Badge button");
+  L.check(/Verified/.test(await row.locator(".log-badge-auto").innerText().catch(() => "")), "row shows the automatic Verified badge");
   const srch = await L.api("GET", `/logistics/asset/${st.truck._id}`, { token: tok(st.customer) });
   L.check(Number(srch?.data?.owner?.is_verified) === 1, "customer sees the owner's unit as Verified");
   const opMe = await L.api("GET", "/logistics/me", { token: tok(st.operator) });

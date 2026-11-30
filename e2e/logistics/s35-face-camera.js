@@ -117,8 +117,12 @@ const base = (u) => path.basename(String(u || "")).split("?")[0];
 
     L.sec("35e. Operator updates by selfie: back to Pending, admin alerted");
     await L.verifyFace(opU._id); // verified first, so "back to Pending" is visible
-    await L.goto(op, "/logistics/driver", '[data-testid="operator-face-card"]');
-    L.check((await op.page.locator('[data-testid="operator-face-card"]').getAttribute("data-status")) === "verified", "operator sees it verified");
+    // 27 Nov 2026: a verified face is off the dashboard; it's updated from Edit profile (it is the profile photo)
+    await L.goto(op, "/logistics/driver");
+    await op.page.waitForTimeout(2500);
+    L.check((await op.page.locator('[data-testid="operator-face-card"]').count()) === 0, "dashboard: no face card once verified");
+    await L.goto(op, "/edit-profile", '[data-testid="operator-face-profile"]');
+    L.check((await op.page.locator('[data-testid="operator-face-profile"]').getAttribute("data-status")) === "verified", "operator sees it verified (Edit profile)");
     const since = F.nowIso();
     await op.page.evaluate((src) => { window.__e2eFaceSrc = src; window.__e2eRealCamera = false; window.__e2eCameraError = null; }, `data:image/jpeg;base64,${require("fs").readFileSync(DOCS.face(5)).toString("base64")}`);
     await op.page.locator('[data-testid="operator-face-update"]').click();
@@ -175,6 +179,7 @@ const base = (u) => path.basename(String(u || "")).split("?")[0];
     // v2.7.68: the owner's driving / plant licence is compulsory too
     const licRow = L.docRow(a2.page, "Driving / plant licence").first();
     await licRow.locator('input[type="file"]').setInputFiles(await L.docFile("licence", { holder: owner2.name, face: DOCS.face(7), expires: DOCS.addMonths(8), kind: "vehicle" }));
+    await L.pickLicenceCategory(licRow, "commercial");
     await L.pickDate(a2.page, licRow.locator(".log-doc-row__expiry input"), 8);
     await a2.page.locator('[data-testid="owner-operator-save"]').click();
     L.check(await L.waitText(a2, /Simba Tasker will check your documents/, 15000), "self-operating owner: face saved from the camera");

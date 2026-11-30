@@ -1,7 +1,9 @@
 import { buildPublicAssetUrl } from "../utils/ImagePath";
 import {
-  OPERATOR_COMPLIANCE_TYPES,
   docExpiryChip,
+  expiryLabelFor,
+  licenceCategoryOf,
+  operatorDocNeedsExpiry,
   docReviewChip,
   docRuleHint,
   fmtExpiry,
@@ -10,6 +12,7 @@ import {
 import { DOC_ACCEPT, keepAllowedFiles } from "../utils/uploadLimits";
 import LogisticsDateInput from "./LogisticsDateInput";
 import LogisticsDocReplace, { DocWarning } from "./LogisticsDocReplace";
+import LogisticsLicenceCategory from "./LogisticsLicenceCategory";
 
 export function publicUrl(path) {
   if (!path) return null;
@@ -30,8 +33,12 @@ export function publicUrl(path) {
   return buildPublicAssetUrl(normalized);
 }
 
-/** Licence / medical rows, shared by the operator form and the owner-operator setup. */
-export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry, onReplace }) {
+/**
+ * Licence / medical rows, shared by the operator form and the owner-operator setup.
+ * 27 Nov 2026: the licence row asks Ordinary (no date) / Commercial (retest date) —
+ * onCategory(id, "ordinary" | "commercial"); the date shows only for Commercial.
+ */
+export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry, onReplace, onCategory, categoryOnFile = false }) {
   return (
     <ul className="log-doc-list">
       {items.map((d) => {
@@ -41,7 +48,13 @@ export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry
         const existingHref = entry?.url ? publicUrl(entry.url) : null;
         // Item 9: the expiry is compulsory only once a file is attached
         const attached = Boolean(entry?.file || entry?.url);
-        const needsExpiry = OPERATOR_COMPLIANCE_TYPES.includes(d.id);
+        const isLicence = d.id === "licence";
+        const category = isLicence ? licenceCategoryOf(entry?.licence_category, entry?.expires) : null;
+        const ordinary = isLicence && category === "ordinary";
+        const needsExpiry = operatorDocNeedsExpiry(d.id, entry);
+        const chip = ordinary ? { label: "Ordinary · no expiry", tone: "muted" } : docExpiryChip(entry?.expires);
+        // The type is chosen with a new file (or, where the page can save it alone, on the copy on file)
+        const canPickCategory = Boolean(onCategory) && (Boolean(entry?.file) || !entry?.url || categoryOnFile);
         return (
           <li key={d.id} className="log-doc-row" data-field={`doc-${d.id}`} data-doc-anchor={d.id}>
             <span className="log-doc-row__icon" aria-hidden="true">
@@ -80,8 +93,8 @@ export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry
               <DocWarning doc={entry} />
             </span>
             {entry?.url || entry?.file ? (
-              <span className={`log-chip log-chip--${docExpiryChip(entry?.expires).tone}`}>
-                {docExpiryChip(entry?.expires).label}
+              <span className={`log-chip log-chip--${chip.tone}`} data-testid={isLicence ? "licence-expiry-chip" : undefined}>
+                {chip.label}
               </span>
             ) : null}
             {entry?.url && !entry?.file && docReviewChip(entry.review) ? (
@@ -92,29 +105,43 @@ export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry
                 {docReviewChip(entry.review).label}
               </span>
             ) : null}
-            <label className="log-doc-row__expiry">
-              <span>
-                Expiry date
-                {needsExpiry && attached ? <span className="log-req"> *</span> : null}
-              </span>
-              <LogisticsDateInput
-                pickerOnly
-                value={entry?.expires || ""}
-                onChange={(e) => onExpiry?.(d.id, e.target.value)}
-                required={needsExpiry && attached}
-                min={tomorrowYmd()}
+            {isLicence && canPickCategory ? (
+              <LogisticsLicenceCategory
+                value={category}
+                onChange={(c) => {
+                  onCategory(d.id, c);
+                  if (c === "ordinary" && entry?.expires) onExpiry?.(d.id, "");
+                }}
               />
-              {attached && !entry?.expires && needsExpiry ? (
-                <span className="log-field-error">Expiry date is required</span>
-              ) : null}
-            </label>
+            ) : null}
+            {ordinary ? null : (
+              <label className="log-doc-row__expiry" data-testid={isLicence ? "licence-expiry" : undefined}>
+                <span>
+                  {expiryLabelFor(d.id)}
+                  {needsExpiry && attached ? <span className="log-req"> *</span> : null}
+                </span>
+                <LogisticsDateInput
+                  pickerOnly
+                  value={entry?.expires || ""}
+                  onChange={(e) => onExpiry?.(d.id, e.target.value)}
+                  required={needsExpiry && attached}
+                  min={tomorrowYmd()}
+                />
+                {attached && !entry?.expires && needsExpiry ? (
+                  <span className="log-field-error">
+                    {isLicence ? "Retest / expiry date is required for a commercial licence" : "Expiry date is required"}
+                  </span>
+                ) : null}
+              </label>
+            )}
             {onReplace && entry?.url && !entry?.file ? (
               <LogisticsDocReplace
                 doc={entry}
                 type={d.id}
                 label={d.label}
-                needsExpiry={needsExpiry}
-                onUpload={(file, expires) => onReplace(d.id, file, expires)}
+                needsExpiry={isLicence || needsExpiry}
+                licenceCategory={category}
+                onUpload={(file, expires, cat) => onReplace(d.id, file, expires, cat)}
               />
             ) : null}
             <label

@@ -32,7 +32,8 @@ import {
   isGoogleLoginDisabled,
 } from "../utils/featureFlags";
 import { Roles } from "../utils/Roles";
-import { EMAIL_PATTERN, checkEmailRemote } from "../utils/emailCheck";
+import { EMAIL_PATTERN, checkEmailRemote, checkSignupAvailable } from "../utils/emailCheck";
+import LogisticsLicenceCategory from "../CommanComponents/LogisticsLicenceCategory";
 import { DOC_ACCEPT, keepAllowedFiles } from "../utils/uploadLimits";
 import LogisticsLocationField from "../CommanComponents/LogisticsLocationField";
 import "./logistics/logistics.css";
@@ -59,9 +60,14 @@ const OWNER_TYPES = [
 ];
 const isDocRequired = (d, values) =>
   d.name === "business_registration" ? values.logistics_owner_type !== "individual" : d.required;
-// Zimbabwe national IDs don't expire — expiry only for passport / driving licence
+// Zimbabwe national IDs don't expire — expiry only for passport / driving licence.
+// 27 Nov 2026: a driving licence ID needs a date only when it is Commercial (retest date)
+const isLicenceId = (d, values) => d.name === "owner_id" && values.owner_id_kind === "driving_licence";
+const isOrdinaryLicenceId = (d, values) => isLicenceId(d, values) && (values.owner_id_licence_category || "ordinary") === "ordinary";
 const isExpiryRequired = (d, values) =>
-  Boolean(d.expiryRequired) && !(d.name === "owner_id" && (values.owner_id_kind || "national_id") === "national_id");
+  Boolean(d.expiryRequired) &&
+  !(d.name === "owner_id" && (values.owner_id_kind || "national_id") === "national_id") &&
+  !isOrdinaryLicenceId(d, values);
 // As-you-type casing: names Title Case ("ravi KUMAR" → "Ravi Kumar"); business
 // names only get a capital first letter per word so "ABC Logistics" keeps its
 // acronym; emails are always lower case.
@@ -219,6 +225,7 @@ const SIGNUP_DEFAULT_VALUES = {
   terms: false,
   country_code: "+263",
   owner_id_kind: "national_id",
+  owner_id_licence_category: "ordinary",
   logistics_owner_type: "",
   // 30 Oct 2026: optional owner business location → User.logistics_base
   business_base_address: "",
@@ -252,6 +259,9 @@ export default function SignUp() {
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [signupLoading, setSignupLoading] = useState(false);
   const [emailSuggestion, setEmailSuggestion] = useState("");
+  // 27 Nov 2026: the email / phone value the server says is already registered
+  const [takenEmail, setTakenEmail] = useState("");
+  const [takenPhone, setTakenPhone] = useState("");
   const [ownerStep, setOwnerStep] = useState(1);
   const skipDocsRef = useRef(false);
 
@@ -325,9 +335,15 @@ export default function SignUp() {
       setEmailSuggestion("");
       const check = await checkEmailRemote(values.email);
       if (!check.ok) {
+        // 27 Nov 2026: the email is on step 1 — show it there, not behind step 2
+        if (isLogisticsSignup) setOwnerStep(1);
         formik.setFieldTouched("email", true, false);
         formik.setFieldError("email", check.message || "Enter a valid email address");
         setEmailSuggestion(check.suggestion || "");
+        return;
+      }
+      if (await findTaken(values)) {
+        if (isLogisticsSignup) setOwnerStep(1);
         return;
       }
       localStorage.setItem("signupFormData", JSON.stringify(withoutFiles(values)));
@@ -342,6 +358,27 @@ export default function SignUp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formik.submitCount]);
 
+  const phoneKey = (v) => `${v.country_code || ""}|${String(v.phone || "").replace(/\D/g, "")}`;
+  const emailKey = (v) => String(v.email || "").trim().toLowerCase();
+
+  /** Asks the server; marks the taken field(s). Returns true when anything is taken. */
+  const findTaken = async (v, { email = true, phone = true } = {}) => {
+    const e = email && EMAIL_PATTERN.test(emailKey(v)) ? emailKey(v) : "";
+    const digits = phone ? String(v.phone || "").replace(/\D/g, "") : "";
+    if (!e && !digits) return false;
+    const r = await checkSignupAvailable({
+      email: e,
+      country_code: digits ? v.country_code : "",
+      phone_number: digits,
+      role: Number(selectedRole),
+    });
+    if (email) setTakenEmail(r.email_taken ? e : "");
+    if (phone) setTakenPhone(r.phone_taken ? phoneKey(v) : "");
+    if (r.email_taken) formik.setFieldTouched("email", true, false);
+    if (r.phone_taken) formik.setFieldTouched("phone", true, false);
+    return r.email_taken || r.phone_taken;
+  };
+
   const goToDocsStep = async () => {
     const errors = await formik.validateForm();
     const bad = STEP1_FIELDS.filter((n) => errors[n]);
@@ -349,6 +386,7 @@ export default function SignUp() {
       bad.forEach((n) => formik.setFieldTouched(n, true, false));
       return;
     }
+    if (await findTaken(formik.values)) return;
     setOwnerStep(2);
   };
 
@@ -454,6 +492,9 @@ export default function SignUp() {
           company_name: String(formik.values.company_name || "").trim(),
           vertical: "both",
           owner_id_kind: formik.values.owner_id_kind || "national_id",
+          ...(formik.values.owner_id_kind === "driving_licence"
+            ? { owner_id_licence_category: formik.values.owner_id_licence_category || "ordinary" }
+            : {}),
           ...(formik.values.logistics_owner_type ? { logistics_owner_type: formik.values.logistics_owner_type } : {}),
           // "0" = step 2 skipped: documents are uploaded after sign-up
           business_docs: BUSINESS_DOC_NAMES.some((n) => formik.values[n]) ? "1" : "0",
@@ -472,7 +513,9 @@ export default function SignUp() {
         BUSINESS_DOCS.forEach((d) => {
           if (!formik.values[d.name]) return;
           logisticsBody.append(d.name, formik.values[d.name]);
-          const noExpiry = d.name === "owner_id" && (formik.values.owner_id_kind || "national_id") === "national_id";
+          const noExpiry =
+            (d.name === "owner_id" && (formik.values.owner_id_kind || "national_id") === "national_id") ||
+            isOrdinaryLicenceId(d, formik.values);
           if (!noExpiry && formik.values[`${d.name}_expires`]) logisticsBody.append(`${d.name}_expires`, formik.values[`${d.name}_expires`]);
         });
       }
@@ -505,6 +548,29 @@ export default function SignUp() {
   const fieldError = (name) =>
     formik.touched[name] && formik.errors[name] ? (
       <div className="field-error">{formik.errors[name]}</div>
+    ) : null;
+
+  const emailIsTaken = Boolean(takenEmail) && takenEmail === emailKey(formik.values);
+  const phoneIsTaken = Boolean(takenPhone) && takenPhone === phoneKey(formik.values);
+  const signInLink = (withEmail) => {
+    const params = new URLSearchParams();
+    params.set("role", String(selectedRole));
+    if (withEmail && takenEmail) params.set("email", takenEmail);
+    const back = safeReturnUrl(query.get("returnUrl"));
+    if (back) params.set("returnUrl", back);
+    return `/login?${params.toString()}`;
+  };
+  const takenError = (kind) =>
+    (kind === "email" ? emailIsTaken && !formik.errors.email : phoneIsTaken && !formik.errors.phone) ? (
+      <div className={`field-error signup-taken signup-taken--${kind}`}>
+        {kind === "email"
+          ? "This email is already registered. Use another email or "
+          : "This number is already registered. Use another number or "}
+        <Link to={signInLink(kind === "email")} className="link-gold signup-taken__signin">
+          Sign in
+        </Link>
+        .
+      </div>
     ) : null;
 
   return (
@@ -718,10 +784,14 @@ export default function SignUp() {
                       autoCapitalize="none"
                       value={formik.values.email}
                       onChange={(e) => formik.setFieldValue("email", e.target.value.toLowerCase())}
-                      onBlur={formik.handleBlur}
+                      onBlur={(e) => {
+                        formik.handleBlur(e);
+                        findTaken(formik.values, { phone: false });
+                      }}
                     />
                   </div>
                   {fieldError("email")}
+                  {takenError("email")}
                   {emailSuggestion ? (
                     <button
                       type="button"
@@ -745,12 +815,16 @@ export default function SignUp() {
                       forceDialCode
                       value={phoneInputValue}
                       onChange={handlePhoneChange}
-                      onBlur={() => formik.setFieldTouched("phone", true)}
+                      onBlur={() => {
+                        formik.setFieldTouched("phone", true);
+                        findTaken(formik.values, { email: false });
+                      }}
                       placeholder="77 123 4567"
                       inputProps={{ id: "phone", name: "phone" }}
                     />
                   </div>
                   {fieldError("phone")}
+                  {takenError("phone")}
                   <small className="signup-phone-hint" style={{ display: "block", marginTop: 4, color: "#6b6f68", fontSize: 12.5 }}>{PHONE_FORMAT_HINT}</small>
                 </div>
                 </div>
@@ -949,10 +1023,28 @@ export default function SignUp() {
                             <span className="log-signup-doc__file">{file ? file.name : d.hint ? `Upload — ${d.hint}` : "Upload file"}</span>
                             {file ? <span className="log-signup-doc__change">Change</span> : null}
                           </label>
-                          {/* 23 Nov (client): no expiry field for a national ID (they don't expire) */}
-                          {file && !(d.name === "owner_id" && (formik.values.owner_id_kind || "national_id") === "national_id") ? (
+                          {file && isLicenceId(d, formik.values) ? (
+                            <LogisticsLicenceCategory
+                              value={formik.values.owner_id_licence_category || "ordinary"}
+                              name="owner_id"
+                              onChange={(c) => {
+                                formik.setFieldValue("owner_id_licence_category", c);
+                                if (c === "ordinary") formik.setFieldValue("owner_id_expires", "");
+                              }}
+                            />
+                          ) : null}
+                          {/* 23 Nov (client): no expiry field for a national ID (they don't expire); 27 Nov: nor an ordinary licence */}
+                          {file &&
+                          !(d.name === "owner_id" && (formik.values.owner_id_kind || "national_id") === "national_id") &&
+                          !isOrdinaryLicenceId(d, formik.values) ? (
                             <label className="log-signup-doc__expiry">
-                              <span>{expiryRequired ? "Expiry date *" : "Expiry date (optional)"}</span>
+                              <span>
+                                {isLicenceId(d, formik.values)
+                                  ? "Retest / expiry date *"
+                                  : expiryRequired
+                                  ? "Expiry date *"
+                                  : "Expiry date (optional)"}
+                              </span>
                               <input
                                 type="date"
                                 name={`${d.name}_expires`}

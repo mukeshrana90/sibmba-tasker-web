@@ -58,6 +58,8 @@ async function pendingRow(o, email) {
   try {
     // ── owner
     L.sec("10. Fresh owner: sign-up (email OTP from captured mail) + company name");
+    // 27 Nov 2026: sign-up now refuses a taken email / phone on step 1 — clear what an earlier run of this stage left
+    await require("./fleet-helpers").resetPeople([boss.email, opP.email]);
     const o = await A("ob-owner");
     const ownerEmail = boss.email;
     let t0 = now();
@@ -115,7 +117,7 @@ async function pendingRow(o, email) {
 
     L.sec("10b. Owner adds a truck (UI) — not listed until an operator is assigned");
     await L.goto(o, "/logistics/owner/fleet/add", "form.log-fleet-form");
-    await o.page.locator('[data-testid="operated-by-later"]').click(); // operator is invited below
+    await L.chooseOperatedBy(o.page, "later"); // operator is invited below
     const truckName = tip.name;
     const plate = tip.plate;
     await o.page.fill('input[placeholder="Truck 1"]', truckName);
@@ -164,8 +166,10 @@ async function pendingRow(o, email) {
     await o.page.fill('input[placeholder="name@example.com"]', opEmail);
     const lic = L.docRow(o.page, "Driving / plant licence").first();
     await lic.locator('input[type="file"]').setInputFiles(licFile);
+    // 27 Nov 2026: a commercial licence needs its retest date (an ordinary one has none)
+    await L.pickLicenceCategory(lic, "commercial");
     await o.page.locator('form button[type="submit"]').last().click();
-    L.check(await L.waitText(o, /expiry date is required/i), "licence uploaded without expiry → blocked");
+    L.check(await L.waitText(o, /retest \/ expiry date is required/i), "commercial licence uploaded without a date → blocked");
 
     L.sec("10d. Full invite: name, phone, licence no + class, pay, licence + medical docs, truck");
     await o.page.fill('input[placeholder="Full name"]', opName);

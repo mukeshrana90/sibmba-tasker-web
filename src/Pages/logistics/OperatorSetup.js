@@ -30,6 +30,8 @@ export default function OperatorSetup() {
   const [facePreview, setFacePreview] = useState("");
   const [licence, setLicence] = useState(null);
   const [expires, setExpires] = useState("");
+  // 27 Nov 2026: Ordinary licence (no date) by default; Commercial asks for the retest date
+  const [category, setCategory] = useState("ordinary");
   const [saving, setSaving] = useState(false);
 
   useEffect(
@@ -58,8 +60,8 @@ export default function OperatorSetup() {
       toast.error("Upload your driving / plant licence");
       return;
     }
-    if (licence && !expires) {
-      toast.error("Driving / plant licence: expiry date is required");
+    if (licence && category === "commercial" && !expires) {
+      toast.error("Driving / plant licence: retest / expiry date is required for a commercial licence");
       return;
     }
     if (!face && !licence) {
@@ -82,7 +84,8 @@ export default function OperatorSetup() {
       if (licence) {
         const fd = new FormData();
         fd.append("doc_licence", licence);
-        fd.append("doc_licence_expires", expires);
+        fd.append("doc_licence_category", category);
+        if (category === "commercial") fd.append("doc_licence_expires", expires);
         const res = await dispatch(LogisticsActions.updateMyDocuments(fd));
         if (!res?.payload?.success) {
           toast.error(res?.payload?.message || "Could not save your licence");
@@ -140,12 +143,14 @@ export default function OperatorSetup() {
               licence: {
                 file: licence,
                 name: licence?.name || null,
-                expires,
+                expires: category === "commercial" ? expires : "",
+                licence_category: category,
                 review: licence ? null : licState?.status && licState.status !== "missing" ? { status: licState.status, reason: licState.reason } : null,
               },
             }}
             onPick={(_id, f) => setLicence(f)}
             onExpiry={(_id, v) => setExpires(v)}
+            onCategory={(_id, c) => setCategory(c)}
           />
           {licChip && !licence && licState?.status !== "missing" ? (
             <span className={`log-chip log-chip--${licChip.tone} log-doc-review`} data-review={licState?.status}>

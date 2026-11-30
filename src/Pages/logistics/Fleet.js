@@ -41,7 +41,7 @@ import {
   LogisticsGridSkeleton,
 } from "../../CommanComponents/LogisticsSkeleton";
 import LogisticsDateInput from "../../CommanComponents/LogisticsDateInput";
-import {
+import { operatorDocNeedsExpiry,
   ASSET_COMPLIANCE_TYPES,
   REMINDER_HINT,
   docRuleHint,
@@ -49,6 +49,7 @@ import {
 } from "../../utils/docExpiry";
 import { MIN_ASSET_PHOTOS, ownerBodyTypeLabel, unitStatusChip } from "../../utils/ownerUnitStatus";
 import { focusField } from "../../utils/focusField";
+import { checkInviteEmail } from "../../utils/emailCheck";
 import { DOC_ACCEPT, PHOTO_ACCEPT, keepAllowedFiles } from "../../utils/uploadLimits";
 import LogisticsAddLock, { ADD_LOCKED_TITLE, useAddLocked } from "../../CommanComponents/LogisticsAddLock";
 import {
@@ -598,6 +599,12 @@ export default function LogisticsFleet() {
       focusField("equipment");
       return;
     }
+    // 27 Nov 2026 (client): a truck must say how much it carries
+    if (!plant && !cab && !(capacityTons > 0)) {
+      toast.error("Capacity is required for a truck — enter how much it can carry (tons or kg)");
+      focusField("capacity_value");
+      return;
+    }
     if (!plant && !String(form.registration || "").trim()) {
       toast.error("Registration plate is required");
       focusField("registration");
@@ -630,12 +637,21 @@ export default function LogisticsFleet() {
         focusField("op_full_name");
         return;
       }
-      if (!String(form.op.email).trim()) {
-        toast.error("Enter the operator's email, or pick Decide later");
+      // 27 Nov 2026: check the email (format, already used, invite pending) BEFORE the unit
+      // is saved — before, a bad email saved the unit and then failed the invite
+      const emailCheck = await checkInviteEmail({
+        email: form.op.email,
+        phone_number: String(form.op.phone_number || "").replace(/\D/g, ""),
+        country_code: form.op.country_code,
+      });
+      if (!emailCheck.ok) {
+        setForm((f) => ({ ...f, op: { ...f.op, email_error: emailCheck.message, email_suggestion: emailCheck.suggestion || "" } }));
+        toast.error(emailCheck.message);
         focusField("op_email");
         return;
       }
-      const noDate = Object.entries(form.op.docs || {}).find(([, d]) => d?.file && !d?.expires);
+      // 27 Nov 2026: an ordinary licence has no date
+      const noDate = Object.entries(form.op.docs || {}).find(([t, d]) => d?.file && operatorDocNeedsExpiry(t, d) && !d?.expires);
       if (noDate) {
         toast.error(`${noDate[0] === "licence" ? "Driving / plant licence" : "Medical fitness"}: expiry date is required`);
         return;
@@ -1084,8 +1100,10 @@ export default function LogisticsFleet() {
                 </select>
               </label>
 
-              <div className="log-field">
-                <span className="log-fl">Capacity</span>
+              <div className="log-field" data-field="capacity_value">
+                <span className="log-fl">
+                  Capacity <span className="log-req">*</span>
+                </span>
                 <div className="log-weight-row">
                   <input
                     type="number"
@@ -1094,6 +1112,8 @@ export default function LogisticsFleet() {
                     value={form.capacity_value}
                     onChange={set("capacity_value")}
                     placeholder="15"
+                    required
+                    data-testid="unit-capacity"
                   />
                   <select
                     value={form.capacity_unit}
@@ -1264,7 +1284,7 @@ export default function LogisticsFleet() {
               <LogisticsUnitOperatorStep
                 mode={form.operated_by}
                 value={form.op}
-                onChange={(op) => setForm((f) => ({ ...f, op }))}
+                onChange={(op) => setForm((f) => ({ ...f, op: typeof op === "function" ? op(f.op) : op }))}
               />
               <p className="log-hint log-field--full">
                 Every unit needs someone to operate it — customers can't find or
@@ -1483,7 +1503,7 @@ export default function LogisticsFleet() {
               <LogisticsUnitOperatorStep
                 mode={form.operated_by}
                 value={form.op}
-                onChange={(op) => setForm((f) => ({ ...f, op }))}
+                onChange={(op) => setForm((f) => ({ ...f, op: typeof op === "function" ? op(f.op) : op }))}
               />
 
               <div className="log-field--full">

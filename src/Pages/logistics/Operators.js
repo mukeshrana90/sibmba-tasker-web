@@ -26,8 +26,9 @@ import {
 import LogisticsOperatorDocRows, { publicUrl } from "../../CommanComponents/LogisticsOperatorDocRows";
 import LogisticsFacePhotoField from "../../CommanComponents/LogisticsFacePhotoField";
 import {
-  OPERATOR_COMPLIANCE_TYPES,
   REMINDER_HINT,
+  licenceCategoryOf,
+  operatorDocNeedsExpiry,
 } from "../../utils/docExpiry";
 import { LICENCE_CLASSES } from "../../utils/logisticsLicence";
 import { DOC_ACCEPT, keepAllowedFiles } from "../../utils/uploadLimits";
@@ -113,16 +114,23 @@ const emptyInvite = () => ({
   send_via: ["email", "whatsapp"],
 });
 
-/** "Driving / plant licence: expiry date is required" when a licence / medical has no expiry. */
+/**
+ * "Medical fitness: expiry date is required" when a dated document has no expiry.
+ * 27 Nov 2026: an ordinary licence has no date; a commercial one needs its retest date.
+ */
 function missingDocExpiry(docs) {
   const hit = Object.entries(docs || {}).find(
-    ([type, entry]) =>
-      OPERATOR_COMPLIANCE_TYPES.includes(type) && (entry?.file || entry?.url) && !entry?.expires
+    ([type, entry]) => operatorDocNeedsExpiry(type, entry) && (entry?.file || entry?.url) && !entry?.expires
   );
   if (!hit) return "";
   const label = OPERATOR_DOCS.find((d) => d.id === hit[0])?.label || hit[0];
-  return `${label}: expiry date is required`;
+  return hit[0] === "licence"
+    ? `${label}: retest / expiry date is required for a commercial licence`
+    : `${label}: expiry date is required`;
 }
+
+/** Licence category sent with a new file ("" for other documents). */
+const categoryFor = (type, entry) => (type === "licence" ? licenceCategoryOf(entry?.licence_category, entry?.expires) : "");
 
 /** Operator list: expired / expiring licence + medical chips. */
 function OperatorDocStatus({ compliance }) {
@@ -269,8 +277,10 @@ export default function LogisticsOperators() {
           : "",
         review: doc.review || null,
         warning: doc.warning || null,
+        ...(type === "licence" ? { licence_category: licenceCategoryOf(doc.licence_category, doc.expires) } : {}),
       };
       docs[id].orig_expires = docs[id].expires;
+      docs[id].orig_category = docs[id].licence_category || "";
     });
     setEditingId(op._id);
     setForm({
@@ -332,6 +342,20 @@ export default function LogisticsOperators() {
           ...(f.docs[id] || {}),
           name: file.name,
           file,
+        },
+      },
+    }));
+  };
+
+  const onDocCategory = (id, licence_category) => {
+    setForm((f) => ({
+      ...f,
+      docs: {
+        ...f.docs,
+        [id]: {
+          ...(f.docs[id] || {}),
+          licence_category,
+          ...(licence_category === "ordinary" ? { expires: "" } : {}),
         },
       },
     }));
@@ -452,17 +476,21 @@ export default function LogisticsOperators() {
       const docTypes = [];
       const docExpires = [];
       const docNames = [];
+      const docCategories = [];
       Object.entries(form.docs || {}).forEach(([type, entry]) => {
         if (!entry?.file) return;
         fd.append("documents", entry.file);
         docTypes.push(type.startsWith("other_") ? "other" : type);
-        docExpires.push(entry.expires || "");
+        const cat = categoryFor(type, entry);
+        docCategories.push(cat);
+        docExpires.push(cat === "ordinary" ? "" : entry.expires || "");
         docNames.push(entry.name || entry.file.name || type);
       });
       if (docTypes.length) {
         fd.append("document_types", JSON.stringify(docTypes));
         fd.append("document_expires", JSON.stringify(docExpires));
         fd.append("document_names", JSON.stringify(docNames));
+        fd.append("document_licence_categories", JSON.stringify(docCategories));
       }
 
       const res = await dispatch(LogisticsActions.createSubUser(fd));
@@ -508,25 +536,40 @@ export default function LogisticsOperators() {
       fd.append("licence_class", form.licence_class || "");
       if (form.profile_photo) fd.append("profile_photo", form.profile_photo);
       // Expiry changed on a document already on file (no new upload)
+      // 27 Nov 2026: or the licence switched between Ordinary and Commercial
       const expiryUpdates = Object.entries(form.docs || {})
-        .filter(([, entry]) => entry?.url && !entry?.file && (entry.expires || "") !== (entry.orig_expires || ""))
-        .map(([type, entry]) => ({ type: type.startsWith("other_") ? "other" : type, expires: entry.expires || "" }));
+        .filter(
+          ([type, entry]) =>
+            entry?.url &&
+            !entry?.file &&
+            ((entry.expires || "") !== (entry.orig_expires || "") ||
+              (type === "licence" && (entry.licence_category || "") !== (entry.orig_category || "")))
+        )
+        .map(([type, entry]) => ({
+          type: type.startsWith("other_") ? "other" : type,
+          expires: entry.expires || "",
+          ...(type === "licence" ? { licence_category: categoryFor(type, entry) } : {}),
+        }));
       if (expiryUpdates.length) fd.append("document_expiry_updates", JSON.stringify(expiryUpdates));
 
       const docTypes = [];
       const docExpires = [];
       const docNames = [];
+      const docCategories = [];
       Object.entries(form.docs || {}).forEach(([type, entry]) => {
         if (!entry?.file) return;
         fd.append("documents", entry.file);
         docTypes.push(type.startsWith("other_") ? "other" : type);
-        docExpires.push(entry.expires || "");
+        const cat = categoryFor(type, entry);
+        docCategories.push(cat);
+        docExpires.push(cat === "ordinary" ? "" : entry.expires || "");
         docNames.push(entry.name || entry.file.name || type);
       });
       if (docTypes.length) {
         fd.append("document_types", JSON.stringify(docTypes));
         fd.append("document_expires", JSON.stringify(docExpires));
         fd.append("document_names", JSON.stringify(docNames));
+        fd.append("document_licence_categories", JSON.stringify(docCategories));
       }
 
       const res = await dispatch(
@@ -589,11 +632,12 @@ export default function LogisticsOperators() {
   };
 
   // Item 18: one file only, back to Pending check; nothing else on the operator changes
-  const replaceOperatorDoc = async (docId, file, expires) => {
+  const replaceOperatorDoc = async (docId, file, expires, licenceCategory) => {
     const fd = new FormData();
     fd.append("documents", file);
     fd.append("document_types", JSON.stringify([docId.startsWith("other_") ? "other" : docId]));
     fd.append("document_expires", JSON.stringify([expires || ""]));
+    if (docId === "licence") fd.append("document_licence_categories", JSON.stringify([licenceCategory || "ordinary"]));
     fd.append("document_names", JSON.stringify([file.name]));
     const res = await dispatch(LogisticsActions.patchSubUser({ id: editingId, formData: fd }));
     if (isApiFailure(res)) {
@@ -610,6 +654,7 @@ export default function LogisticsOperators() {
           name: file.name,
           expires: expires || "",
           orig_expires: expires || "",
+          ...(docId === "licence" ? { licence_category: licenceCategory || "ordinary", orig_category: licenceCategory || "ordinary" } : {}),
           file: null,
           review: { status: "pending" },
           warning: null,
@@ -942,9 +987,9 @@ export default function LogisticsOperators() {
           </p>
           <p className="log-hint log-field--full">
             Licence scan, medical fitness and any other papers for this
-            operator. Once a file is attached, pick its expiry date from the calendar (*).{" "}
-            {REMINDER_HINT} The driving / plant licence and medical fitness are optional: a problem
-            with one only shows you a warning. The operator needs a verified face photo to go live.
+            operator. For the driving / plant licence pick <b>Ordinary</b> (open-ended, no date) or{" "}
+            <b>Commercial</b> (pick its retest date). Other dated papers need their expiry date (*).{" "}
+            {REMINDER_HINT} The operator needs a verified face photo and licence to go live.
           </p>
           <div className="log-field--full">
             <LogisticsOperatorDocRows
@@ -952,6 +997,8 @@ export default function LogisticsOperators() {
               docs={form.docs}
               onPick={onPickDoc}
               onExpiry={onDocExpiry}
+              onCategory={onDocCategory}
+              categoryOnFile={isEditing}
               onReplace={isEditing ? replaceOperatorDoc : undefined}
             />
             <label

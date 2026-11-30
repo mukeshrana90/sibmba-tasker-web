@@ -20,6 +20,7 @@ import { sanitizeProfileValue } from "../utils/customerProfileUtils";
 import LogisticsSosProfileCard from "../CommanComponents/LogisticsSosProfileCard";
 import LogisticsWhatsappNotifyCard from "../CommanComponents/LogisticsWhatsappNotifyCard";
 import LogisticsBusinessDocsCard from "../CommanComponents/LogisticsBusinessDocs";
+import LogisticsOperatorFaceCard from "../CommanComponents/LogisticsOperatorFaceCard";
 import LogisticsLocationField from "../CommanComponents/LogisticsLocationField";
 import LogisticsActions from "../Redux/Actions/LogisticsActions";
 import ProfilePhoneField from "../CommanComponents/ProfilePhoneField";
@@ -27,6 +28,10 @@ import ProfilePhoneField from "../CommanComponents/ProfilePhoneField";
 // Logistics fleet / equipment owner (role 4 without an owner above them)
 const isFleetOwner = () =>
   localStorage.getItem("role") === "4" && !localStorage.getItem("owner_id");
+
+// Logistics operator (role 4 under an owner): profile photo = face photo (27 Nov 2026)
+const isLogisticsOperator = () =>
+  localStorage.getItem("role") === "4" && Boolean(localStorage.getItem("owner_id"));
 
 // Logistics accounts get the wider, sectioned layout (Tasker accounts keep theirs)
 const isLogisticsUser = () => localStorage.getItem("role") === "4";
@@ -104,13 +109,15 @@ export default function EditProfileUser() {
       post_code: Yup.string().trim().nullable(),
     }),
     onSubmit: async (values) => {
-      if (!values?.profile_image && !customerDetails?.profile_image) {
+      if (!isLogisticsOperator() && !values?.profile_image && !customerDetails?.profile_image) {
         return toast.warn("Please add profile image");
       }
       const formData = new FormData();
       Object.keys(values).forEach((key) => {
         // Company name is saved through the logistics profile (can be cleared)
         if (key === "company_name") return;
+        // an operator's photo changes only with a selfie (LogisticsOperatorFaceCard)
+        if (key === "profile_image" && isLogisticsOperator()) return;
         if (values[key] instanceof File && values[key]) {
           formData.append(key, values[key]);
         } else if (values[key]) {
@@ -355,99 +362,104 @@ export default function EditProfileUser() {
                     </div>
                   </div>  */}
 
-                  <div className="profile-upload-sec mt-3" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                    <div style={{ position: 'relative' }}>
-                      {previews.profile_image ? (
-                        <div
-                          onClick={() => triggerFileInput('profile_image')}
-                          style={{ cursor: 'pointer', position: 'relative', display: 'inline-block' }}
-                        >
-                          <img
-                            src={previews.profile_image}
-                            alt="Profile Preview"
-                            style={{
-                              width: '110px',
-                              height: '110px',
-                              objectFit: 'cover',
-                              borderRadius: '50%',
-                              display: 'block',
-                              margin: '0 auto', // Center image horizontally
-                            }}
-                          />
-                          <span
-                            style={{
-                              position: 'absolute',
-                              bottom: '5px',
-                              right: '5px',
-                              background: '#0f5c4c',
-                              borderRadius: '50%',
-                              width: '30px',
-                              height: '30px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: 'white',
-                              fontSize: '20px',
-                            }}
+                  {/* 27 Nov 2026: an operator's profile photo is their checked face photo — selfie only */}
+                  {isLogisticsOperator() ? (
+                    <LogisticsOperatorFaceCard place="profile" />
+                  ) : (
+                    <div className="profile-upload-sec mt-3" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                      <div style={{ position: 'relative' }}>
+                        {previews.profile_image ? (
+                          <div
+                            onClick={() => triggerFileInput('profile_image')}
+                            style={{ cursor: 'pointer', position: 'relative', display: 'inline-block' }}
                           >
-                            ✏️
-                          </span>
-                        </div>
-                      ) : (
-                        <div
-                          onClick={() => triggerFileInput('profile_image')}
-                          style={{ cursor: 'pointer', position: 'relative', display: 'inline-block' }}
-                        >
-                          <img
-                            src={
-                              customerDetails?.profile_image
-                                ? ImagePathCustomer(customerDetails?.profile_image)
-                                : defaultSilhouette
-                            }
-                            alt="Default Profile"
-                            onError={handleUserImageError}
-                            style={{
-                              width: '110px',
-                              height: '110px',
-                              objectFit: 'cover',
-                              borderRadius: '50%',
-                              display: 'block',
-                              margin: '0 auto', // Center image horizontally
-                            }}
-                          />
-                          <span
-                            style={{
-                              position: 'absolute',
-                              bottom: '5px',
-                              right: '5px',
-                              background: '#0f5c4c',
-                              borderRadius: '50%',
-                              width: '30px',
-                              height: '30px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: 'white',
-                              fontSize: '20px',
-                            }}
+                            <img
+                              src={previews.profile_image}
+                              alt="Profile Preview"
+                              style={{
+                                width: '110px',
+                                height: '110px',
+                                objectFit: 'cover',
+                                borderRadius: '50%',
+                                display: 'block',
+                                margin: '0 auto', // Center image horizontally
+                              }}
+                            />
+                            <span
+                              style={{
+                                position: 'absolute',
+                                bottom: '5px',
+                                right: '5px',
+                                background: '#0f5c4c',
+                                borderRadius: '50%',
+                                width: '30px',
+                                height: '30px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: 'white',
+                                fontSize: '20px',
+                              }}
+                            >
+                              ✏️
+                            </span>
+                          </div>
+                        ) : (
+                          <div
+                            onClick={() => triggerFileInput('profile_image')}
+                            style={{ cursor: 'pointer', position: 'relative', display: 'inline-block' }}
                           >
-                            ✏️
-                          </span>
-                        </div>
-                      )}
-                      <input
-                        type="file"
-                        id="upload-profile"
-                        ref={profileInputRef}
-                        className="d-none"
-                        accept="image/*"
-                        onChange={(e) => {
-                          handleFileChange(e, formik.setFieldValue, 'profile_image', formik.values);
-                          formik.setFieldTouched('profile_image', true);
-                        }}
-                      />
+                            <img
+                              src={
+                                customerDetails?.profile_image
+                                  ? ImagePathCustomer(customerDetails?.profile_image)
+                                  : defaultSilhouette
+                              }
+                              alt="Default Profile"
+                              onError={handleUserImageError}
+                              style={{
+                                width: '110px',
+                                height: '110px',
+                                objectFit: 'cover',
+                                borderRadius: '50%',
+                                display: 'block',
+                                margin: '0 auto', // Center image horizontally
+                              }}
+                            />
+                            <span
+                              style={{
+                                position: 'absolute',
+                                bottom: '5px',
+                                right: '5px',
+                                background: '#0f5c4c',
+                                borderRadius: '50%',
+                                width: '30px',
+                                height: '30px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: 'white',
+                                fontSize: '20px',
+                              }}
+                            >
+                              ✏️
+                            </span>
+                          </div>
+                        )}
+                        <input
+                          type="file"
+                          id="upload-profile"
+                          ref={profileInputRef}
+                          className="d-none"
+                          accept="image/*"
+                          onChange={(e) => {
+                            handleFileChange(e, formik.setFieldValue, 'profile_image', formik.values);
+                            formik.setFieldTouched('profile_image', true);
+                          }}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
 
                   <Form onSubmit={formik.handleSubmit}>

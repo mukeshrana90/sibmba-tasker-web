@@ -106,6 +106,7 @@ const path = require("path");
           token: L.tokenFor(st.owner._id),
           body: {
             kind: "vehicle",
+            capacity_value: 16, // 27 Nov: capacity required for trucks
             name: C.unit("truck", 52).name,
             registration: C.unit("truck", 52).plate,
             // v2.7.59: trucks need the Road licence (ZINARA)

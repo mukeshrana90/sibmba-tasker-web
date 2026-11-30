@@ -127,6 +127,19 @@ export default function OwnerAvailability() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
 
+  // 27 Nov 2026: a unit verified / the company approved → its status picker opens up without a reload
+  useEffect(() => {
+    const onNotif = (evt) => {
+      const type = String(evt?.detail?.type || "").toUpperCase();
+      if (["LOGISTICS_UNIT_READY", "LOGISTICS_DOC_REVIEW", "LOGISTICS_ACCOUNT_APPROVAL", "LOGISTICS_UNIT_NOT_READY"].includes(type)) {
+        load({ soft: true });
+      }
+    };
+    window.addEventListener("simba:logistics_notification", onNotif);
+    return () => window.removeEventListener("simba:logistics_notification", onNotif);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const operators = useMemo(() => {
     const map = new Map();
     assets.forEach((a) => {

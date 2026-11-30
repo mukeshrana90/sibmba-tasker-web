@@ -50,6 +50,22 @@ function unitMeta(a) {
  * "Disabled by your owner — not selectable" and can't be picked.
  * Replaces a native <select> (options there can't show icons).
  */
+/** Short label for a unit that can't go live because of its papers (24 Nov). */
+export function unitBlockShort(block) {
+  switch (block?.reason) {
+    case "DOC_PENDING_CHECK":
+      return "Awaiting document check";
+    case "DOCS_EXPIRED":
+      return "Documents expired";
+    case "DOC_REJECTED":
+      return "Document rejected";
+    case "PHOTOS_REJECTED":
+      return "Photos rejected";
+    default:
+      return "Documents missing";
+  }
+}
+
 export default function LogisticsUnitPicker({ units = [], value, onChange, disabled = false, id, myUserId }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -154,6 +170,11 @@ export default function LogisticsUnitPicker({ units = [], value, onChange, disab
           <span className="log-unit-pick__chip" data-testid="unit-pick-in-use">{occupancyLabel(a)}</span>
         ) : isOff ? (
           <span className="log-unit-pick__chip">{a.plan_locked ? "Owner's plan limit" : "Disabled by owner"}</span>
+        ) : a.unit_block ? (
+          // 24 Nov: papers keep it hidden from customers — can be picked, but only Offline
+          <span className="log-unit-pick__chip log-unit-pick__chip--warn" data-testid="unit-pick-not-ready">
+            {unitBlockShort(a.unit_block)}
+          </span>
         ) : sel ? (
           <span className="log-unit-pick__check" aria-hidden="true">✓</span>
         ) : null}

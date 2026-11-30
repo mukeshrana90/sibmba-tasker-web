@@ -6,6 +6,7 @@ import LogisticsActions from "../Redux/Actions/LogisticsActions";
 import { refreshLogisticsAccount } from "./LogisticsAccountBanner";
 import { buildPublicAssetUrl } from "../utils/ImagePath";
 import { DOC_ACCEPT, keepAllowedFiles } from "../utils/uploadLimits";
+import LogisticsLicenceCategory from "./LogisticsLicenceCategory";
 import "../Pages/logistics/logistics.css";
 
 // Company documents for the Simba approval (29 Oct 2026). Shown on
@@ -32,7 +33,8 @@ const EXPIRY_CHIP = {
 const FALLBACK_KINDS = [
   { value: "national_id", label: "National ID", expiry_required: false },
   { value: "passport", label: "Passport", expiry_required: true },
-  { value: "driving_licence", label: "Driving licence", expiry_required: true },
+  // 27 Nov 2026: Ordinary (no date) / Commercial (retest date) — see licCat
+  { value: "driving_licence", label: "Driving licence", expiry_required: false, licence_categories: ["ordinary", "commercial"] },
 ];
 const OWNER_TYPES = [
   { value: "individual", label: "Individual" },
@@ -75,6 +77,8 @@ export function BusinessDocsPanel() {
   const [busy, setBusy] = useState("");
   const [idKind, setIdKind] = useState("national_id");
   const [expiries, setExpiries] = useState({});
+  // 27 Nov 2026: a driving licence ID is Ordinary (open-ended) or Commercial (retest date)
+  const [licCat, setLicCat] = useState("ordinary");
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
@@ -103,7 +107,11 @@ export function BusinessDocsPanel() {
     const fd = new FormData();
     fd.append(type, file);
     if (type === "owner_id") fd.append("owner_id_kind", idKind);
-    if (expiries[type] && !(type === "owner_id" && idKind === "national_id")) fd.append(`${type}_expires`, expiries[type]);
+    const licenceId = type === "owner_id" && idKind === "driving_licence";
+    if (licenceId) fd.append("owner_id_licence_category", licCat);
+    if (expiries[type] && !(type === "owner_id" && idKind === "national_id") && !(licenceId && licCat === "ordinary")) {
+      fd.append(`${type}_expires`, expiries[type]);
+    }
     setBusy(type);
     try {
       const res = await dispatch(LogisticsActions.uploadBusinessDocs(fd));
@@ -136,7 +144,9 @@ export function BusinessDocsPanel() {
   // Owner ID: expiry depends on the kind (none for a national ID)
   const expiryRequiredFor = (t) =>
     t.type === "owner_id"
-      ? kinds.find((k) => k.value === idKind)?.expiry_required ?? idKind !== "national_id"
+      ? idKind === "driving_licence"
+        ? licCat === "commercial"
+        : kinds.find((k) => k.value === idKind)?.expiry_required ?? idKind !== "national_id"
       : Boolean(t.expiry_required);
 
   const changeOwnerType = async (next) => {
@@ -282,6 +292,9 @@ export function BusinessDocsPanel() {
                       <span className={`log-chip ${EXPIRY_CHIP[c.expiry_status].chip} log-bizdoc__expiry-chip`}>{EXPIRY_CHIP[c.expiry_status].label}</span>
                     ) : null}
                     {c.expires ? <span className="log-hint log-bizdoc__expires">Expires {fmtExpiry(c.expires)}</span> : null}
+                    {c.id_kind === "driving_licence" && c.licence_category === "ordinary" ? (
+                      <span className="log-chip log-chip--muted" data-testid="owner-id-licence-ordinary">Ordinary · no expiry</span>
+                    ) : null}
                     {href ? (
                       <a className="log-bizdoc__view" href={href} target="_blank" rel="noreferrer">
                         {c.name || "View file"}
@@ -331,11 +344,23 @@ export function BusinessDocsPanel() {
                     ))}
                   </select>
                 ) : null}
-                {/* 23 Nov (client): Zimbabwe national IDs don't expire — no date field */}
-                {t.type === "owner_id" && idKind === "national_id" ? null : (
+                {t.type === "owner_id" && idKind === "driving_licence" ? (
+                  <LogisticsLicenceCategory
+                    value={licCat}
+                    name="owner_id"
+                    onChange={(c) => {
+                      setLicCat(c);
+                      if (c === "ordinary") setExpiries((x) => ({ ...x, owner_id: "" }));
+                    }}
+                  />
+                ) : null}
+                {/* 23 Nov (client): Zimbabwe national IDs don't expire — no date field; 27 Nov: nor an ordinary licence */}
+                {t.type === "owner_id" && (idKind === "national_id" || (idKind === "driving_licence" && licCat === "ordinary")) ? null : (
                 <label className="log-bizdoc__date">
                   <span>
-                    {expiryRequiredFor(t)
+                    {t.type === "owner_id" && idKind === "driving_licence"
+                      ? "Retest / expiry date *"
+                      : expiryRequiredFor(t)
                       ? "Expiry date *"
                       : "Expiry date (optional)"}
                   </span>

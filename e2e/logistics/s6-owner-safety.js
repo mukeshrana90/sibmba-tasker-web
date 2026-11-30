@@ -213,7 +213,7 @@ async function holdSos(a) {
      L.sec("6f. Owner adds plant equipment (UI)");
     await L.goto(o, "/logistics/owner/fleet/add", "form.log-fleet-form");
     await o.page.locator('form.log-fleet-form button.log-cattile[aria-label="Agricultural"]').click();
-    await o.page.locator('[data-testid="operated-by-later"]').click();
+    await L.chooseOperatedBy(o.page, "later");
     await o.page.fill('input[placeholder="JD Compact 1"]', tractor.name);
     await o.page.fill('input[placeholder="John Deere"]', tractor.make);
     await o.page.locator(".log-location-btn").first().click();

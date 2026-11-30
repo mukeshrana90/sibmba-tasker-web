@@ -17,3 +17,48 @@ export async function checkEmailRemote(email) {
     return { ok: true };
   }
 }
+
+/**
+ * Is this email / phone already registered? (27 Nov 2026 — sign-up step 1)
+ * Resolves { email_taken, phone_taken } with the same rule the register call
+ * for that role uses. Fails open: a network error never blocks sign-up.
+ */
+export async function checkSignupAvailable({ email, country_code, phone_number, role } = {}) {
+  try {
+    const res = await Api.post(
+      "/user/check-available",
+      { email: email || undefined, country_code: country_code || undefined, phone_number: phone_number || undefined, role },
+      { skipAuth: true, skipAuthRedirect: true }
+    );
+    const d = res?.data?.data || {};
+    return { email_taken: d.email_taken === true, phone_taken: d.phone_taken === true };
+  } catch {
+    return { email_taken: false, phone_taken: false };
+  }
+}
+
+/**
+ * Owner's Add-unit form: would an operator invite to this email work? (27 Nov 2026)
+ * Checked before the unit is saved, with the same rules as POST /logistics/sub-user
+ * (format, deliverable domain, email already used by an account, invite pending).
+ * Resolves { ok, message?, code?, suggestion? }; fails open on a network error.
+ */
+export async function checkInviteEmail({ email, phone_number, country_code } = {}) {
+  const value = String(email || "").trim().toLowerCase();
+  if (!value) return { ok: false, code: "EMAIL_INVALID", message: "Enter the operator's email, or pick Decide later" };
+  if (!EMAIL_PATTERN.test(value)) {
+    return { ok: false, code: "EMAIL_INVALID", message: "Enter a valid email address (e.g. name@gmail.com)" };
+  }
+  try {
+    const res = await Api.post("/logistics/sub-user/check-email", {
+      email: value,
+      phone_number: phone_number || undefined,
+      country_code: phone_number ? country_code : undefined,
+      send_via: ["email"],
+    });
+    const d = res?.data?.data;
+    return d && d.ok === false ? d : { ok: true };
+  } catch {
+    return { ok: true };
+  }
+}

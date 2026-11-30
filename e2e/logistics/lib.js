@@ -168,8 +168,11 @@ async function actor(name, { geo = HOME, mobile = false, viewport = null, scale 
   const apiFails = [];
   await ctx.addInitScript(uploadInitScript, `https://localhost:${await uploadRelay()}`);
   await ctx.addInitScript(mockCameraScript);
-  await ctx.route(/^https:\/\/localhost:3001\/(api|public)\//, async (route) => {
-    const url = route.request().url().replace("https://localhost:3001", API);
+  // API + uploads of the web app under test (E2E_WEB, :3001 by default) go to the test API
+  const webOrigin = new URL(WEB).origin;
+  const webRx = new RegExp(`^${webOrigin.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/(api|public)/`);
+  await ctx.route(webRx, async (route) => {
+    const url = route.request().url().replace(webOrigin, API);
     try {
       const resp = await route.fetch({ url });
       await route.fulfill({ response: resp });
@@ -310,7 +313,7 @@ async function addFacePhoto(page, i = 1) {
  * 12 Nov 2026 (v2.7.68): an invited operator's first screen (/logistics/driver/setup) needs a live
  * selfie and their driving / plant licence. Fills it through the UI and saves.
  */
-async function completeOperatorSetup(page, { holder = "Operator", face = 2, kind = "vehicle", monthsAhead = 8, licence = true } = {}) {
+async function completeOperatorSetup(page, { holder = "Operator", face = 2, kind = "vehicle", monthsAhead = 8, licence = true, licenceCategory = "commercial" } = {}) {
   const root = page.locator('[data-testid="operator-setup"]');
   await root.waitFor({ timeout: 20000 });
   const src = `data:image/jpeg;base64,${fs.readFileSync(DOCS.face(face)).toString("base64")}`;
@@ -323,10 +326,30 @@ async function completeOperatorSetup(page, { holder = "Operator", face = 2, kind
   if (licence) {
     const file = await DOCS.docFor("licence", { holder, face: DOCS.face(face), expires: DOCS.addMonths(monthsAhead), kind });
     await root.locator('.log-doc-row__add input[type="file"]').first().setInputFiles(file);
-    await pickDate(page, root.locator(".log-doc-row__expiry input").first(), monthsAhead);
+    // 27 Nov 2026: Ordinary licence (no date) / Commercial (retest date)
+    await pickLicenceCategory(root, licenceCategory);
+    if (licenceCategory === "commercial") await pickDate(page, root.locator(".log-doc-row__expiry input").first(), monthsAhead);
   }
   await root.locator('[data-testid="operator-setup-save"]').click();
   await page.waitForURL((u) => !/\/setup/.test(new URL(u).pathname), { timeout: 20000 });
+}
+
+/**
+ * Add unit "Who operates this?" (24 Nov 2026, B36): only "I operate it myself" shows; the other
+ * choices open from "Someone else will operate it" (operated-by-more). value: self | invite | existing | later.
+ */
+async function chooseOperatedBy(scope, value) {
+  if (value !== "self") {
+    const more = scope.locator('[data-testid="operated-by-more"]').first();
+    if (await more.isVisible().catch(() => false)) await more.click();
+  }
+  await scope.locator(`[data-testid="operated-by-${value}"]`).first().click({ timeout: 15000 });
+}
+
+/** 27 Nov 2026: choose Ordinary / Commercial on a licence row inside `scope` (no-op when there is no choice). */
+async function pickLicenceCategory(scope, category = "commercial") {
+  const btn = scope.locator(`[data-testid="licence-category"] [data-value="${category}"]`).first();
+  if (await btn.count()) await btn.click();
 }
 
 /** Cast for the current run (state.json RUN). */
@@ -450,7 +473,11 @@ async function fillSignupBusinessDocs(page, person, { tax = true, face = 5, taxE
   const f = await businessDocFiles(person, face);
   // 30 Oct 2026: documents live on sign-up step 2 — open it (step 1 must be filled)
   const next = page.locator(".signup-step-next");
-  if (await next.isVisible().catch(() => false)) await next.click();
+  if (await next.isVisible().catch(() => false)) {
+    await next.click();
+    // 27 Nov 2026: Next first asks the server whether the email / phone is taken, then opens step 2
+    await page.locator('.signup-step[data-step="2"]').waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  }
   // 12 Nov 2026: "I'm registering as" Individual / Company is required once documents are attached
   if (ownerType) await page.locator(`input[name="logistics_owner_type"][value="${ownerType}"]`).check({ force: true }).catch(() => {});
   await page.locator("#biz-business_registration").setInputFiles(f.business_registration);
@@ -729,4 +756,4 @@ async function done() {
   if (fail.length) process.exitCode = 1;
 }
 
-module.exports = { completeOperatorSetup, verifyFace, ensureRoadworthy, docExpiryYmd, fillSignupBusinessDocs, makeFleetReady, businessDocFiles, reviewDocs, verifyDocs, giveOperatorLicence, HOME, PLACES: castFor.PLACES, cast, docFile, typePhone, castPersonFor, closeDocs: DOCS.close, docRow, fillGoods, photoFixtures, addUnitPhotos, addFacePhoto, apiForm, setPlan, restartFreePeriod, adminToken, approveOwner, WEB, API, HARARE, sec, check, actor, shot, seedAuth, goto, tokenFor, api, db, bodyText, waitText, done, pickDate, pickLocation, typeMoney, postTransportJob, vehicleSelect, setInviteVia, makeCustomer, loadState, saveState, mongoose, results };
+module.exports = { chooseOperatedBy, pickLicenceCategory, completeOperatorSetup, verifyFace, ensureRoadworthy, docExpiryYmd, fillSignupBusinessDocs, makeFleetReady, businessDocFiles, reviewDocs, verifyDocs, giveOperatorLicence, HOME, PLACES: castFor.PLACES, cast, docFile, typePhone, castPersonFor, closeDocs: DOCS.close, docRow, fillGoods, photoFixtures, addUnitPhotos, addFacePhoto, apiForm, setPlan, restartFreePeriod, adminToken, approveOwner, WEB, API, HARARE, sec, check, actor, shot, seedAuth, goto, tokenFor, api, db, bodyText, waitText, done, pickDate, pickLocation, typeMoney, postTransportJob, vehicleSelect, setInviteVia, makeCustomer, loadState, saveState, mongoose, results };

@@ -21,7 +21,7 @@ const path = require("path");
     L.sec("2. Owner adds a truck (UI)");
     await L.goto(o, "/logistics/owner/fleet/add", "form.log-fleet-form");
     await p.locator("form.log-fleet-form").getByText(/^Logistic|Truck/i).first().click().catch(() => {});
-    await p.locator('[data-testid="operated-by-later"]').click(); // operator is invited in 2b
+    await L.chooseOperatedBy(p, "later"); // operator is invited in 2b
     const plate = truck.plate;
     await p.fill('input[placeholder="Truck 1"]', truck.name);
     await p.fill('input[placeholder="e.g. AEB 1234"]', plate);

@@ -56,11 +56,12 @@ async function waitJson(a, urlRe, method) {
     // ───────────────────────── Truck: corrupt image, exact 10 MB, JPEG named .heic
     L.sec("18a. Add truck: corrupt photo refused by the server with a message");
     await L.goto(o, "/logistics/owner/fleet/add", "form.log-fleet-form");
-    await o.page.locator('[data-testid="operated-by-later"]').click();
+    await L.chooseOperatedBy(o.page, "later");
     const plate = unit.plate;
     const truckName = unit.name;
     await o.page.fill('input[placeholder="Truck 1"]', truckName);
     await o.page.fill('input[placeholder="e.g. AEB 1234"]', plate);
+    await o.page.locator('[data-testid="unit-capacity"]').fill("15", { timeout: 1500 }).catch(() => {}); // 27 Nov: capacity required for trucks
     await o.page.fill('input[placeholder="Isuzu"]', unit.make).catch(() => {});
     await o.page.fill('input[placeholder="FVZ"]', unit.model).catch(() => {});
     await o.page.fill('input[placeholder="2019"]', unit.year).catch(() => {});
@@ -69,9 +70,7 @@ async function waitJson(a, urlRe, method) {
     await rego.locator("input[type=file]").setInputFiles(F.pdf10);
     L.check(!(await L.waitText(o, /larger than 10 MB/, 1500)), "exactly 10 MB PDF paper accepted by the picker");
     await L.pickDate(o.page, rego.locator(".log-doc-row__expiry input"), 6);
-    const ownRow = L.docRow(o.page, "Ownership").first();
-    await ownRow.locator("input[type=file]").setInputFiles(F.docx);
-    L.check((await ownRow.innerText()).includes(path.basename(F.docx)), "Word (.docx) paper attached");
+    // 24 Nov 2026 (B36): the Add form asks only for the ZINARA; the Word ownership paper is added after saving (18b)
     const photoInput = o.page.locator("form.log-fleet-form .log-photo-slot--add input[type=file]");
     // doc 12 · 4.3: 2 photos needed — the corrupt one plus a good JPEG
     await photoInput.setInputFiles([F.corrupt, F.jpg]);
@@ -93,7 +92,12 @@ async function waitJson(a, urlRe, method) {
     await o.page.locator('form.log-fleet-form button[type="submit"]').click();
     body = await (await resp).json().catch(() => ({}));
     L.check(body?.success === true && (await L.waitText(o, /Vehicle added/)), "Vehicle added", body?.message);
-    const truck = await d.collection("logistics_assets").findOne({ registration: plate });
+    let truck = await d.collection("logistics_assets").findOne({ registration: plate });
+    {
+      const up = await L.apiForm("PATCH", `/logistics/asset/${truck?._id}`, { token: owner.token, body: { document_types: ["ownership"], document_expires: [""] }, files: [["documents", F.docx]] });
+      L.check(up?.success !== false, "Word (.docx) ownership paper added on the truck's page", up?.message);
+      truck = await d.collection("logistics_assets").findOne({ registration: plate });
+    }
     const [tp0, tp1] = truck?.photos || [];
     let j = await isJpeg(tp0);
     L.check(rx(`${F.stem(F.exact10Jpg)}\\.jpg$`).test(tp0 || "") && j.ok && j.thumb && fs.statSync(diskOf(tp0)).size < MB, "10 MB photo stored as a small JPEG (resized + thumb)", `${j.why} ${tp0 && fs.existsSync(diskOf(tp0)) ? fs.statSync(diskOf(tp0)).size : "-"} bytes`);
@@ -157,7 +161,7 @@ async function waitJson(a, urlRe, method) {
     L.sec("18e. Add equipment: HEIC without extension + HEIC named .jpg");
     await L.goto(o, "/logistics/owner/fleet/add", "form.log-fleet-form");
     await o.page.locator('form.log-fleet-form button.log-cattile[aria-label="Agricultural"]').click();
-    await o.page.locator('[data-testid="operated-by-later"]').click();
+    await L.chooseOperatedBy(o.page, "later");
     const eqName = eqUnit.name;
     await o.page.fill('input[placeholder="JD Compact 1"]', eqName);
     await o.page.fill('input[placeholder="John Deere"]', eqUnit.make);
@@ -198,6 +202,7 @@ async function waitJson(a, urlRe, method) {
     // v2.7.68: no face on the invite (the operator takes their own); HEIC conversion is checked through the API below
     const lic = L.docRow(o.page, "Driving / plant licence").first();
     await lic.locator("input[type=file]").setInputFiles(F.dlPdf);
+    await L.pickLicenceCategory(lic, "commercial");
     await L.pickDate(o.page, lic.locator(".log-doc-row__expiry input"), 8);
     await o.page.locator(".log-asset-pick__list li").filter({ hasText: truckName }).locator('input[type="checkbox"]').check();
     resp = waitJson(o, /\/api\/logistics\/sub-user$/, "POST");

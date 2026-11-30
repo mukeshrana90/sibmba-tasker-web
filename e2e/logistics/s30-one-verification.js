@@ -61,13 +61,12 @@ const { OID } = F;
     const rego = L.docRow(p, "Road licence").first();
     await rego.locator('input[type="file"]').setInputFiles(await L.docFile("rego", docInfo));
     await L.pickDate(p, rego.locator(".log-doc-row__expiry input"), 6);
-    const ins = L.docRow(p, "Insurance").first();
-    await ins.locator('input[type="file"]').setInputFiles(await L.docFile("insurance", docInfo));
-    await L.pickDate(p, ins.locator(".log-doc-row__expiry input"), 6);
+    // 24 Nov 2026 (B36): the Add form asks only for the ZINARA; insurance is added on the truck's page (API below)
     await L.addUnitPhotos(p, "form.log-fleet-form", truck.photos);
-    // The default 'Who operates' is Invite: without the operator's details nothing saves
+    // 'Who operates' → Invite a new operator: without the operator's details nothing saves
+    await L.chooseOperatedBy(p, "invite");
     await p.locator('form.log-fleet-form button[type="submit"]').click();
-    L.check(await L.waitText(o, /Enter the operator's name, or pick Decide later/), "invite is the default: operator's name required before saving");
+    L.check(await L.waitText(o, /Enter the operator's name, or pick Decide later/), "invite picked: operator's name required before saving");
     L.check(!(await d.collection("logistics_assets").findOne({ registration: truck.plate })), "nothing saved yet");
     await p.fill('[data-testid="unit-op-name"]', pOp.name);
     await p.fill('[data-testid="unit-op-email"]', pOp.email);
@@ -83,6 +82,15 @@ const { OID } = F;
     L.check(!!inv && (inv.asset_ids || []).map(String).includes(String(saved?._id)), "invite carries the truck", inv?.asset_ids);
     L.check(!!inv && !inv.profile_image, "v2.7.68: invite has no face photo (the operator takes their own)", inv?.profile_image);
     const T = { _id: String(saved?._id), name: truck.name, plate: truck.plate };
+    // Insurance added after saving, as on the truck's page (PATCH /logistics/asset/:id)
+    {
+      const r = await L.apiForm("PATCH", `/logistics/asset/${T._id}`, {
+        token: owner.token,
+        body: { document_types: ["insurance"], document_expires: [DOCS.addMonths(6).toISOString().slice(0, 10)] },
+        files: [["documents", await L.docFile("insurance", docInfo)]],
+      });
+      L.check(r?.success !== false, "insurance added on the truck's page", r?.message);
+    }
 
     L.sec("30b. Approve all is refused and lists what's missing");
     await L.reviewDocs("asset", T._id, { status: "rejected", only: ["rego"], reason: "Road licence not readable" });

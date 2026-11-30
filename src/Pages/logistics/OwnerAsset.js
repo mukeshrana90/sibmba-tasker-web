@@ -281,7 +281,15 @@ export default function LogisticsOwnerAsset() {
     const rawAsset = assetRes?.payload?.data?.asset || null;
     // The server sends who holds the unit (and its running job) next to the asset; keep it on the asset like the fleet list does
     const occupancy = assetRes?.payload?.data?.occupancy;
-    const next = rawAsset && occupancy && !rawAsset.occupancy ? { ...rawAsset, occupancy } : rawAsset;
+    const compliance = assetRes?.payload?.data?.document_compliance;
+    const next = rawAsset
+      ? {
+          ...rawAsset,
+          ...(occupancy && !rawAsset.occupancy ? { occupancy } : {}),
+          // 24 Nov: the operate control needs it to refuse going live on a unit customers can't see
+          ...(compliance && !rawAsset.document_compliance ? { document_compliance: compliance } : {}),
+        }
+      : rawAsset;
     const ops =
       assetRes?.payload?.data?.operators ||
       next?.assigned_sub_user_ids ||
@@ -306,6 +314,34 @@ export default function LogisticsOwnerAsset() {
   };
 
   useDocDeepLink();
+
+  // 27 Nov 2026: Simba Tasker verified this unit (or the company) → refresh what decides
+  // going live ("Use this unit myself", status) without touching the edit form
+  const refreshStatus = async () => {
+    const res = await dispatch(LogisticsActions.getAsset(id));
+    const d = res?.payload?.data;
+    if (!d?.asset) return;
+    setAsset((prev) => ({
+      ...(prev || {}),
+      ...d.asset,
+      ...(d.occupancy && !d.asset.occupancy ? { occupancy: d.occupancy } : {}),
+      ...(d.document_compliance && !d.asset.document_compliance ? { document_compliance: d.document_compliance } : {}),
+    }));
+    setDocCompliance(d.document_compliance || null);
+    setCustomerView(d.customer_view || null);
+  };
+  useEffect(() => {
+    const onNotif = (evt) => {
+      const type = String(evt?.detail?.type || "").toUpperCase();
+      const assetId = evt?.detail?.meta?.asset_id || evt?.detail?.asset_id;
+      if (type === "LOGISTICS_ACCOUNT_APPROVAL" || ((type === "LOGISTICS_UNIT_READY" || type === "LOGISTICS_DOC_REVIEW") && (!assetId || String(assetId) === String(id)))) {
+        refreshStatus();
+      }
+    };
+    window.addEventListener("simba:logistics_notification", onNotif);
+    return () => window.removeEventListener("simba:logistics_notification", onNotif);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   useEffect(() => {
     load();
@@ -462,6 +498,12 @@ export default function LogisticsOwnerAsset() {
     if (idErrors.registration || idErrors.chassis_number) {
       toast.error("Fix registration or chassis conflicts before saving");
       focusField("registration");
+      return;
+    }
+    // 27 Nov 2026 (client): a truck's capacity can be changed, not cleared
+    if (asset?.kind === "vehicle" && !(capacityTons > 0)) {
+      toast.error("Capacity is required for a truck — enter how much it can carry (tons or kg)");
+      focusField("capacity_value");
       return;
     }
     const missingExpiry = Object.entries(docDrafts || {}).find(
@@ -1039,8 +1081,10 @@ export default function LogisticsOwnerAsset() {
                     </select>
                   </label>
                 ) : null}
-                <div className="log-field">
-                  <span className="log-fl">Capacity</span>
+                <div className="log-field" data-field="capacity_value">
+                  <span className="log-fl">
+                    Capacity{asset?.kind === "vehicle" ? <span className="log-req"> *</span> : null}
+                  </span>
                   <div className="log-weight-row">
                     <input
                       type="number"
@@ -1048,6 +1092,7 @@ export default function LogisticsOwnerAsset() {
                       step="any"
                       value={form.capacity_value}
                       onChange={set("capacity_value")}
+                      data-testid="unit-capacity"
                     />
                     <select
                       value={form.capacity_unit}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
@@ -30,6 +30,15 @@ import LogisticsOperatorFaceCard from "../../CommanComponents/LogisticsOperatorF
 import { OperatorDocBanner } from "../../CommanComponents/LogisticsDocAlerts";
 import { refreshLogisticsAccount, useLogisticsAccount } from "../../CommanComponents/LogisticsAccountBanner";
 import { apiErrorMessage, isFleetOwnerUser, unitHeldByOther } from "../../utils/ownerOperator";
+
+/** Notifications after which the operator home reloads (status, checks, approval). */
+const LIVE_REFRESH_TYPES = new Set([
+  "LOGISTICS_AVAILABILITY_UPDATED",
+  "LOGISTICS_UNIT_READY",
+  "LOGISTICS_UNIT_NOT_READY",
+  "LOGISTICS_DOC_REVIEW",
+  "LOGISTICS_ACCOUNT_APPROVAL",
+]);
 
 const PLACEHOLDER_LABELS = new Set([
   "current location",
@@ -124,6 +133,8 @@ function OperatorDashboard() {
   const [selectedState, setSelectedState] = useState("offline");
   // v2.7.71: re-render every 30 s so the check-in prompt appears on time
   const [nowTick, setNowTick] = useState(() => Date.now());
+  // 27 Nov 2026: true while the company / unit papers keep this operator offline
+  const lockedRef = useRef(false);
 
   const reload = async ({ soft = false } = {}) => {
     if (!soft) setLoading(true);
@@ -179,6 +190,8 @@ function OperatorDashboard() {
   }, []);
   useEffect(() => {
     if (untilAt && nowTick > untilAt + 5000) reload({ soft: true });
+    // 27 Nov 2026: while something keeps this operator offline, look again every 30 s
+    else if (lockedRef.current) reload({ soft: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nowTick, untilAt]);
 
@@ -187,7 +200,9 @@ function OperatorDashboard() {
   useEffect(() => {
     const onLogisticsNotif = (evt) => {
       const type = String(evt?.detail?.type || "").toUpperCase();
-      if (type === "LOGISTICS_AVAILABILITY_UPDATED") reload({ soft: true });
+      // 27 Nov 2026: also when Simba Tasker verifies the unit / the operator / the company,
+      // so "You can go live" shows without a page reload
+      if (LIVE_REFRESH_TYPES.has(type)) reload({ soft: true });
     };
     const onFocus = () => {
       if (document.visibilityState === "visible") reload({ soft: true });
@@ -268,10 +283,17 @@ function OperatorDashboard() {
       : ownerOperating
         ? "Your company is waiting for Simba Tasker approval — you can go online once it's approved."
         : "Your company is waiting for Simba Tasker approval — you can go online once it's approved.";
+  // 24 Nov: the chosen unit's papers keep it hidden from customers (ZINARA missing /
+  // awaiting check / rejected / expired, photos rejected) → Offline only, reason shown
+  const unitBlock =
+    (assigned.find((a) => String(a._id) === String(selectedAssetId)) || null)?.unit_block || null;
+  const liveLocked = companyBlocked || Boolean(unitBlock);
+  lockedRef.current = liveLocked;
+  const liveLockedText = companyBlocked ? companyBlockedText : unitBlock?.message || "";
   useEffect(() => {
-    if (companyBlocked && selectedState !== "offline") setSelectedState("offline");
+    if (liveLocked && selectedState !== "offline") setSelectedState("offline");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyBlocked]);
+  }, [liveLocked]);
 
   // 23 Nov (client): while available (or on a job) the dashboard sends the GPS
   // position on its own every 15 min — location only, the check-in is not renewed.
@@ -735,7 +757,7 @@ function OperatorDashboard() {
                     onChange={(e) => setSelectedState(e.target.value)}
                   >
                     {statusOptions.map((s) => (
-                      <option key={s.value} value={s.value} disabled={companyBlocked && s.value !== "offline"}>
+                      <option key={s.value} value={s.value} disabled={liveLocked && s.value !== "offline"}>
                         {s.label}
                       </option>
                     ))}
@@ -748,9 +770,9 @@ function OperatorDashboard() {
                     disabled={
                       busy ||
                       (!usableUnits.length && selectedState !== "offline") ||
-                      (companyBlocked && selectedState !== "offline")
+                      (liveLocked && selectedState !== "offline")
                     }
-                    title={companyBlocked && selectedState !== "offline" ? companyBlockedText : undefined}
+                    title={liveLocked && selectedState !== "offline" ? liveLockedText : undefined}
                     onClick={() => saveStatus()}
                   >
                     {locating
@@ -764,6 +786,11 @@ function OperatorDashboard() {
               {companyBlocked ? (
                 <p className="log-plan-locked-strip log-plan-locked-strip--op" role="status" data-testid="company-pending-reason">
                   <b>{companyBlockedText}</b>
+                </p>
+              ) : null}
+              {!companyBlocked && unitBlock ? (
+                <p className="log-plan-locked-strip log-plan-locked-strip--op" role="status" data-testid="unit-not-ready-reason">
+                  <b>{unitBlock.message}</b>
                 </p>
               ) : null}
               {disabledUnits.length ? (

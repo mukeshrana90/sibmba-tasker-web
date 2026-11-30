@@ -73,7 +73,7 @@ async function makeUnit(owner, unit, { kind = "vehicle", docs = kind === "vehicl
     token: owner.token,
     body: {
       kind, name: unit.name, registration: unit.plate, make: unit.make, model: unit.model, year: unit.year,
-      capacity: { value: 16, unit: "tons" }, location: { type: "Point", coordinates: [lng, lat] }, location_label: L.PLACES.base,
+      capacity: { value: 16, unit: "tons" }, ...(kind === "vehicle" ? { capacity_value: 16, capacity_unit: "tons" } : {}), location: { type: "Point", coordinates: [lng, lat] }, location_label: L.PLACES.base,
       document_types: types, document_expires: expires, ...body,
     },
     files,

@@ -89,6 +89,17 @@ export function ownerStatusControl(asset, { ownerActiveAssetId } = {}) {
       hint: "Changes when the job finishes.",
     };
   }
+  // 24 Nov: papers keep it hidden from customers → it can't be live; never show "Available now" here
+  const docBlock = asset?.document_compliance?.block || null;
+  if (docBlock) {
+    return {
+      value: "offline",
+      options: [opt("offline")],
+      holder: ownerOn ? "owner" : occ.by || null,
+      disabled: true,
+      hint: `Can't go live until this is fixed: ${docBlock.message}`,
+    };
+  }
   const raw = cv?.raw_state || asset?.live_operator_state || stored;
   const liveValue = raw === "returning_empty" ? "returning_empty" : raw === "scheduled" ? "scheduled" : "available_now";
   if (ownerOn) {

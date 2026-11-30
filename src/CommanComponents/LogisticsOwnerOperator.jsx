@@ -10,6 +10,7 @@ import {
 } from "./LogisticsAccountBanner";
 import LogisticsOperatorDocRows, { publicUrl } from "./LogisticsOperatorDocRows";
 import LogisticsFacePhotoField from "./LogisticsFacePhotoField";
+import { unitBlockShort } from "./LogisticsUnitPicker";
 import useDocDeepLink from "../Hooks/useDocDeepLink";
 import { readDeviceGps } from "../utils/deviceGps";
 import { docReviewChip } from "../utils/docExpiry";
@@ -66,6 +67,8 @@ export function OwnerOperatorSetup({ onSaved }) {
   const op = useOwnerOperator();
   const [licence, setLicence] = useState(null);
   const [expires, setExpires] = useState("");
+  // 27 Nov 2026: Ordinary (no date) / Commercial (retest date) — for a new licence file
+  const [category, setCategory] = useState("ordinary");
   const [face, setFace] = useState(null);
   const [facePreview, setFacePreview] = useState("");
   const [saving, setSaving] = useState(false);
@@ -103,14 +106,15 @@ export function OwnerOperatorSetup({ onSaved }) {
       toast.error("Upload your driving / plant licence too — it's required to go live");
       return;
     }
-    if (licence && !expires) {
-      toast.error("Driving / plant licence: expiry date is required");
+    if (licence && category === "commercial" && !expires) {
+      toast.error("Driving / plant licence: retest / expiry date is required for a commercial licence");
       return;
     }
     const fd = new FormData();
     if (licence) {
       fd.append("doc_licence", licence);
-      fd.append("doc_licence_expires", expires);
+      fd.append("doc_licence_category", category);
+      if (category === "commercial") fd.append("doc_licence_expires", expires);
     }
     if (face) fd.append("face_photo", face);
     setSaving(true);
@@ -173,7 +177,9 @@ export function OwnerOperatorSetup({ onSaved }) {
             url: licence ? null : op?.licence?.url || null,
             name: licence?.name || (op?.licence?.url ? "Your licence" : null),
             file: licence,
-            expires,
+            // A new file uses the type picked here; the copy on file keeps its own
+            expires: licence ? (category === "commercial" ? expires : "") : expires,
+            licence_category: licence ? category : op?.licence?.licence_category,
             review: op?.licence?.status
               ? { status: op.licence.status, reason: op.licence.reason }
               : null,
@@ -181,6 +187,7 @@ export function OwnerOperatorSetup({ onSaved }) {
         }}
         onPick={(_id, f) => setLicence(f)}
         onExpiry={(_id, v) => setExpires(v)}
+        onCategory={(_id, c) => setCategory(c)}
       />
       )}
       {licenceChip && op?.licence?.status === "rejected" ? (
@@ -456,16 +463,26 @@ export function UnitOperateControl({ asset, onChanged, compact = false }) {
       </>
     );
   } else {
+    // 24 Nov: papers keep the unit hidden from customers → nobody can go live on it
+    const docBlock = asset.document_compliance?.block || null;
     body = (
-      <button
-        type="button"
-        className="logistics-cta logistics-cta--ghost log-unit-op__use"
-        data-testid="use-unit-myself"
-        disabled={busy}
-        onClick={claim}
-      >
-        {busy ? "Going live…" : "Use this unit myself"}
-      </button>
+      <>
+        <button
+          type="button"
+          className="logistics-cta logistics-cta--ghost log-unit-op__use"
+          data-testid="use-unit-myself"
+          disabled={busy || Boolean(docBlock)}
+          title={docBlock?.message || undefined}
+          onClick={claim}
+        >
+          {busy ? "Going live…" : "Use this unit myself"}
+        </button>
+        {docBlock ? (
+          <small className="log-unit-op__blocked" data-testid="use-unit-blocked">
+            Can't go live — {unitBlockShort({ reason: docBlock.code }).toLowerCase()}
+          </small>
+        ) : null}
+      </>
     );
   }
 

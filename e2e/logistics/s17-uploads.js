@@ -31,10 +31,11 @@ const DOCS = require("./docs");
     // ───────────────────────── Fleet add form
     L.sec("17a. Add truck: photo + paper pickers refuse >10 MB and other types");
     await L.goto(o, "/logistics/owner/fleet/add", "form.log-fleet-form");
-    await o.page.locator('[data-testid="operated-by-later"]').click(); // this stage doesn't invite an operator here
+    await L.chooseOperatedBy(o.page, "later"); // this stage doesn't invite an operator here
     const plate = unit.plate;
     await o.page.fill('input[placeholder="Truck 1"]', unit.name);
     await o.page.fill('input[placeholder="e.g. AEB 1234"]', plate);
+    await o.page.locator('[data-testid="unit-capacity"]').fill("15", { timeout: 1500 }).catch(() => {}); // 27 Nov: capacity required for trucks
     await o.page.fill('input[placeholder="Isuzu"]', unit.make).catch(() => {});
     await o.page.fill('input[placeholder="FVZ"]', unit.model).catch(() => {});
     await o.page.fill('input[placeholder="2019"]', unit.year).catch(() => {});
@@ -66,13 +67,20 @@ const DOCS = require("./docs");
     L.check(!(await rego.innerText()).includes("big-paper"), "oversized paper not attached");
     await rego.locator("input[type=file]").setInputFiles(F.roadTax);
     await L.pickDate(o.page, rego.locator(".log-doc-row__expiry input"), 6);
-    const ins = L.docRow(o.page, "Insurance").first();
-    await ins.locator("input[type=file]").setInputFiles(F.insHeic);
-    await L.pickDate(o.page, ins.locator(".log-doc-row__expiry input"), 6);
     const createResp = o.page.waitForResponse((r) => /\/api\/logistics\/asset$/.test(r.url()) && r.request().method() === "POST", { timeout: 30000 });
     await o.page.locator('form.log-fleet-form button[type="submit"]').click();
     const created = await (await createResp).json().catch(() => ({}));
-    L.check(await L.waitText(o, /Vehicle added/), "truck saved with HEIC + JPG photos, PDF + HEIC papers", created?.success === false ? created.message : "");
+    L.check(await L.waitText(o, /Vehicle added/), "truck saved with HEIC + JPG photos and the PDF road licence", created?.success === false ? created.message : "");
+    // 24 Nov 2026 (B36): the Add form asks only for the ZINARA — the HEIC insurance paper goes on afterwards, as on the truck's page
+    {
+      const saved = await d.collection("logistics_assets").findOne({ registration: plate });
+      const r = await L.apiForm("PATCH", `/logistics/asset/${saved?._id}`, {
+        token: owner.token,
+        body: { document_types: ["insurance"], document_expires: [new Date(Date.now() + 180 * 864e5).toISOString().slice(0, 10)] },
+        files: [["documents", F.insHeic]],
+      });
+      L.check(r?.success !== false, "HEIC insurance paper added on the truck's page", r?.message);
+    }
 
     L.sec("17b. Stored files: HEIC → JPG (≤1920px + thumb), JPG resized, PDF untouched");
     const asset = await d.collection("logistics_assets").findOne({ registration: plate });
@@ -168,6 +176,7 @@ const DOCS = require("./docs");
     await lic.locator("input[type=file]").setInputFiles(F.bigPdf);
     L.check(await toastHas(o, /larger than 10 MB/), "licence >10 MB → toast");
     await lic.locator("input[type=file]").setInputFiles(F.licenceHeic);
+    await L.pickLicenceCategory(lic, "commercial");
     await L.pickDate(o.page, lic.locator(".log-doc-row__expiry input"), 6);
     const extra = o.page.locator("label", { hasText: "Add doc" }).locator("input[type=file]");
     await extra.setInputFiles(F.zip);
