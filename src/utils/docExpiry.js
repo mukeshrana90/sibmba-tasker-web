@@ -113,10 +113,68 @@ export function docRuleHint(type, { kind = "vehicle", redPlate = false, operator
   return "Optional — supporting document";
 }
 
-/** Item 18: a document on file that has to be replaced (rejected or past its expiry). */
+/**
+ * v2.7.82 (client item D): days before expiry the owner can upload the renewal
+ * (backend .env LOGISTICS_DOC_REPLACE_WINDOW_DAYS → session config.documents).
+ */
+let replaceWindowDays = 30;
+export function setReplaceWindowDays(n) {
+  const v = Number(n);
+  if (Number.isFinite(v) && v >= 0) replaceWindowDays = Math.floor(v);
+}
+export function getReplaceWindowDays() {
+  return replaceWindowDays;
+}
+
+/** Inside the renewal window: in date, expiring within replace_window_days (or today). */
+export function docInRenewalWindow(doc, now = Date.now()) {
+  const { status, days_left } = docExpiryStatus(doc?.expires, now);
+  if (status === "no_expiry" || status === "expired") return false;
+  return days_left <= replaceWindowDays;
+}
+
+/**
+ * v2.7.82: copies of one document that wait as a renewal carry `replaces` (the
+ * _id of the current copy). Returns the current copies only, each with
+ * `replacement` (the waiting / rejected renewal) when there is one.
+ */
+export function attachReplacements(docs) {
+  const list = (Array.isArray(docs) ? docs : []).filter(Boolean);
+  const reps = list.filter((d) => d.replaces);
+  return list
+    .filter((d) => !d.replaces)
+    .map((d) => {
+      const rep = reps.find((r) => String(r.replaces) === String(d._id));
+      if (!rep) return d;
+      return {
+        ...d,
+        replacement: {
+          _id: rep._id,
+          status: rep.review?.status || "pending",
+          expires: rep.expires || null,
+          reason: rep.review?.reason || "",
+          name: rep.name || "",
+          url: rep.url || "",
+          licence_category: rep.licence_category || null,
+        },
+      };
+    });
+}
+
+/**
+ * Item 18 + v2.7.82: a document on file that has to be replaced — rejected,
+ * past its expiry, or inside the renewal window — and has no renewal waiting.
+ */
 export function docNeedsReplace(doc) {
   if (!doc) return false;
-  return doc.review?.status === "rejected" || docExpiryStatus(doc.expires).status === "expired";
+  const rep = doc.replacement;
+  if (rep && rep.status !== "rejected") return false;
+  return (
+    doc.review?.status === "rejected" ||
+    docExpiryStatus(doc.expires).status === "expired" ||
+    (doc.review?.status === "verified" && docInRenewalWindow(doc)) ||
+    rep?.status === "rejected"
+  );
 }
 
 /** Chip for the Simba document check (review), or null when not checked yet / old upload. */

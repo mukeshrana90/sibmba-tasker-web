@@ -63,7 +63,8 @@ import {
   LogisticsFormSkeleton,
 } from "../../CommanComponents/LogisticsSkeleton";
 import LogisticsDateInput from "../../CommanComponents/LogisticsDateInput";
-import { PHOTO_ACCEPT, keepAllowedFiles } from "../../utils/uploadLimits";
+import { PHOTO_ACCEPT, pickFiles } from "../../utils/uploadLimits";
+import LogisticsCameraButton from "../../CommanComponents/LogisticsCameraButton";
 import { useLogisticsConfig } from "../../CommanComponents/useLogisticsConfig";
 import { guestLoginPath, isLoggedIn, setAuthReturnUrl } from "../../utils/authRedirect";
 import {
@@ -713,9 +714,8 @@ export default function LogisticsPostJob() {
     }));
   };
 
-  const onPickImages = (e) => {
-    const picked = keepAllowedFiles(e.target.files, { imagesOnly: true });
-    e.target.value = "";
+  const onPickImages = async (e) => {
+    const picked = await pickFiles(e, { imagesOnly: true });
     if (!picked.length) return;
     setImageFiles((prev) => [...prev, ...picked].slice(0, 10));
   };
@@ -724,9 +724,8 @@ export default function LogisticsPostJob() {
     setImageFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const onPickReturnImages = (e) => {
-    const picked = keepAllowedFiles(e.target.files, { imagesOnly: true });
-    e.target.value = "";
+  const onPickReturnImages = async (e) => {
+    const picked = await pickFiles(e, { imagesOnly: true });
     if (!picked.length) return;
     setReturnImageFiles((prev) => [...prev, ...picked].slice(0, 10));
   };
@@ -1419,6 +1418,14 @@ export default function LogisticsPostJob() {
                   <small>Tap to upload images of your goods (up to 10)</small>
                 </span>
               </label>
+              <LogisticsCameraButton
+                title="Photo of your load"
+                fileName="load-photo.jpg"
+                disabled={imageFiles.length >= 10}
+                testId="postjob-camera"
+                className="log-upload-camera"
+                onCapture={(f) => setImageFiles((prev) => [...prev, f].slice(0, 10))}
+              />
               {previews.length > 0 && (
                 <div className="log-upload-previews">
                   {previews.map((p, idx) => (
@@ -1576,6 +1583,14 @@ export default function LogisticsPostJob() {
                         </small>
                       </span>
                     </label>
+                    <LogisticsCameraButton
+                      title="Return load photo"
+                      fileName="return-load-photo.jpg"
+                      disabled={returnImageFiles.length >= 10}
+                      testId="postjob-return-camera"
+                      className="log-upload-camera"
+                      onCapture={(f) => setReturnImageFiles((prev) => [...prev, f].slice(0, 10))}
+                    />
                     {(existingReturnImages.length > 0 ||
                       returnPreviews.length > 0) && (
                       <div className="log-upload-previews">
@@ -1763,6 +1778,14 @@ export default function LogisticsPostJob() {
                   <small>Tap to upload photos (up to 10)</small>
                 </span>
               </label>
+              <LogisticsCameraButton
+                title="Site / equipment photo"
+                fileName="site-photo.jpg"
+                disabled={imageFiles.length >= 10}
+                testId="postjob-camera"
+                className="log-upload-camera"
+                onCapture={(f) => setImageFiles((prev) => [...prev, f].slice(0, 10))}
+              />
               {previews.length > 0 && (
                 <div className="log-upload-previews">
                   {previews.map((p, idx) => (

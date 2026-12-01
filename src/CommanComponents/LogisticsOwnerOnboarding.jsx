@@ -108,7 +108,7 @@ export default function LogisticsOwnerOnboarding() {
         </div>
         <div className="log-onboard-docs">
           <b>Business documents</b>
-          <BusinessDocsPanel />
+          <BusinessDocsPanel requiredOnly />
         </div>
       </Modal.Body>
       <Modal.Footer>

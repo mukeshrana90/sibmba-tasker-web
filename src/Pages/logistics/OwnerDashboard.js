@@ -21,6 +21,7 @@ import {
 } from "../../CommanComponents/LogisticsSkeleton";
 import { OwnerDocAlertsCard } from "../../CommanComponents/LogisticsDocAlerts";
 import LogisticsOwnerOnboarding from "../../CommanComponents/LogisticsOwnerOnboarding";
+import LogisticsGettingStarted from "../../CommanComponents/LogisticsGettingStarted";
 
 function placeShort(address) {
   if (!address) return "—";
@@ -114,6 +115,7 @@ export default function LogisticsOwnerDashboard() {
       homeTo="/logistics/owner"
     >
       <LogisticsOwnerOnboarding />
+      <LogisticsGettingStarted />
       {loading && !dash ? (
         <LogisticsStatsSkeleton label="Loading dashboard" />
       ) : (
@@ -264,7 +266,10 @@ export default function LogisticsOwnerDashboard() {
                 })}
                 {!vehicles.length && (
                   <li className="logistics-empty">
-                    No trucks in the fleet yet. Add vehicles under My Vehicles.
+                    No units in your fleet yet.{" "}
+                    <Link className="logistics-cta logistics-cta--primary" to="/logistics/owner/fleet/add">
+                      Add equipment
+                    </Link>
                   </li>
                 )}
                 {vehicles.length > 4 ? (

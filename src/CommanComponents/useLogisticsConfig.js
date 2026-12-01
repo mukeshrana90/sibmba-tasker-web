@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Api from "../Services/api";
 import { MAX_UPLOAD_MB, setUploadLimitMb } from "../utils/uploadLimits";
+import { setReplaceWindowDays } from "../utils/docExpiry";
 
 /**
  * Server .env settings from GET /logistics/session → config (Now window,
@@ -44,6 +45,7 @@ function fetchLogisticsConfig() {
         if (!response?.data?.data?.config) return DEFAULT_CONFIG;
         const cfg = response.data.data.config;
         setUploadLimitMb(cfg.upload?.max_file_mb);
+        setReplaceWindowDays(cfg.documents?.replace_window_days);
         memoryCache = {
           ...DEFAULT_CONFIG,
           ...cfg,

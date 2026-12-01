@@ -15,7 +15,9 @@ export default function OwnerVerification() {
       midCrumb={{ to: "/logistics/owner", label: "Owner" }}
       homeTo="/logistics/owner"
     >
-      <LogisticsLaunchLine className="log-launch-line--left" />
+      <div className="log-bizdoc-launch">
+        <LogisticsLaunchLine className="log-launch-line--left" />
+      </div>
       <BusinessDocsPanel />
     </LogisticsPageShell>
   );

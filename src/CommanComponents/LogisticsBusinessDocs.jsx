@@ -5,8 +5,15 @@ import { toast } from "react-toastify";
 import LogisticsActions from "../Redux/Actions/LogisticsActions";
 import { refreshLogisticsAccount } from "./LogisticsAccountBanner";
 import { buildPublicAssetUrl } from "../utils/ImagePath";
-import { DOC_ACCEPT, keepAllowedFiles } from "../utils/uploadLimits";
+import { DOC_ACCEPT, pickFiles } from "../utils/uploadLimits";
+import LogisticsCameraButton from "./LogisticsCameraButton";
+import InAppBrowserNotice from "./InAppBrowserNotice";
+import { LogisticsDocLink } from "./LogisticsDocViewer";
+import { DocRenewalNote } from "./LogisticsDocReplace";
+import { useLogisticsConfig } from "./useLogisticsConfig";
+import { docInRenewalWindow, tomorrowYmd } from "../utils/docExpiry";
 import LogisticsLicenceCategory from "./LogisticsLicenceCategory";
+import LogisticsDateInput from "./LogisticsDateInput";
 import "../Pages/logistics/logistics.css";
 
 // Company documents for the Simba approval (29 Oct 2026). Shown on
@@ -22,7 +29,6 @@ const FALLBACK_TYPES = [
 ];
 
 // 30 Oct 2026: expiry dates — first valid date is tomorrow
-const tomorrowYmd = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 const fmtExpiry = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 const EXPIRY_CHIP = {
   expired: { label: "Expired", chip: "log-chip--closed" },
@@ -70,8 +76,10 @@ function fileHref(url) {
 }
 
 /** Status callout + upload list for the owner's company documents (verification page and profile). */
-export function BusinessDocsPanel() {
+export function BusinessDocsPanel({ requiredOnly = false } = {}) {
   const dispatch = useDispatch();
+  // Loads config.documents.replace_window_days (renewal window)
+  useLogisticsConfig();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -137,7 +145,11 @@ export function BusinessDocsPanel() {
 
   const approval = data?.approval?.status || "pending";
   const docs = data?.documents || [];
-  const types = data?.types?.length ? data.types : FALLBACK_TYPES;
+  const allTypes = data?.types?.length ? data.types : FALLBACK_TYPES;
+  // Short version (dashboard pop-up): only what approval needs; an optional
+  // document already on file still shows. The full list lives on Edit profile.
+  const types = requiredOnly ? allTypes.filter((t) => t.required || docs.some((d) => d.type === t.type)) : allTypes;
+  const optionalHidden = requiredOnly && types.length < allTypes.length;
   const kinds = data?.id_kinds?.length ? data.id_kinds : FALLBACK_KINDS;
   const missing = data?.missing || [];
   const ownerType = data?.owner_type || "company";
@@ -189,6 +201,7 @@ export function BusinessDocsPanel() {
 
   return (
     <div className="log-bizdoc-page" data-approval={approval}>
+      <InAppBrowserNotice />
       <div
         className={`log-callout ${
           approval === "approved" ? "log-callout--ok" : approval === "rejected" ? "log-callout--danger" : "log-callout--warn"
@@ -214,8 +227,8 @@ export function BusinessDocsPanel() {
             </>
           ) : (
             <>
-              <strong>Simba Tasker is checking your documents.</strong> You can add equipment and invite operators once your
-              company is approved — we&apos;ll email you.
+              <strong>Simba Tasker is checking your documents.</strong> You can add your units and operators now — customers
+              see them once your company is approved and their papers are verified. We&apos;ll email you.
             </>
           )}
         </p>
@@ -259,7 +272,8 @@ export function BusinessDocsPanel() {
 
       <div className="log-bizdoc-list">
         {types.map((t) => {
-          const copies = docs.filter((d) => d.type === t.type);
+          // v2.7.82: a renewal waiting for the check shows under the copy it replaces
+          const copies = docs.filter((d) => d.type === t.type && !d.replaces);
           const doc = copies[0];
           const isOwnerId = t.type === "owner_id";
           const sameKind = isOwnerId ? copies.find((d) => d.id_kind === idKind) : doc;
@@ -296,9 +310,9 @@ export function BusinessDocsPanel() {
                       <span className="log-chip log-chip--muted" data-testid="owner-id-licence-ordinary">Ordinary · no expiry</span>
                     ) : null}
                     {href ? (
-                      <a className="log-bizdoc__view" href={href} target="_blank" rel="noreferrer">
+                      <LogisticsDocLink className="log-bizdoc__view" url={href} name={c.name} title={c.id_kind_label || t.label}>
                         {c.name || "View file"}
-                      </a>
+                      </LogisticsDocLink>
                     ) : null}
                     {isOwnerId && c.id_kind && c.id_kind !== idKind ? (
                       <button
@@ -314,8 +328,14 @@ export function BusinessDocsPanel() {
                 {c.review?.status === "rejected" && c.review.reason ? (
                   <p className="log-bizdoc__reason">Rejected: {c.review.reason}</p>
                 ) : null}
+                <DocRenewalNote doc={c} urlOf={fileHref} label={c.id_kind_label || t.label} />
                 {c.expiry_status === "expired" ? (
                   <p className="log-bizdoc__reason">Expired — upload the renewed document. The old file is removed and Simba Tasker checks the new one.</p>
+                ) : null}
+                {c.review?.status === "verified" && !c.replacement && docInRenewalWindow(c) ? (
+                  <p className="log-hint log-bizdoc__renew" data-testid="bizdoc-renew-hint">
+                    Expires soon — upload the renewed document now. This copy stays valid until {fmtExpiry(c.expires)} while Simba Tasker checks the new one.
+                  </p>
                 ) : null}
                     </div>
                   );
@@ -364,8 +384,10 @@ export function BusinessDocsPanel() {
                       ? "Expiry date *"
                       : "Expiry date (optional)"}
                   </span>
-                  <input
-                    type="date"
+                  {/* 30 Nov 2026 (client item E): calendar with month / year choice, not the phone's date wheel */}
+                  <LogisticsDateInput
+                    pickerOnly
+                    expiry
                     name={`${t.type}_expires`}
                     min={tomorrowYmd()}
                     value={expiries[t.type] || ""}
@@ -391,9 +413,8 @@ export function BusinessDocsPanel() {
                     accept={`${DOC_ACCEPT},.doc,.docx`}
                     hidden
                     disabled={Boolean(busy)}
-                    onChange={(e) => {
-                      const [f] = keepAllowedFiles(e.target.files);
-                      e.target.value = "";
+                    onChange={async (e) => {
+                      const [f] = await pickFiles(e);
                       if (f) upload(t.type, f);
                     }}
                   />
@@ -405,6 +426,15 @@ export function BusinessDocsPanel() {
                         ? "Replace"
                         : "Upload"}
                 </label>
+                <LogisticsCameraButton
+                  iconOnly
+                  label={`Take a photo of the ${t.label.toLowerCase()}`}
+                  title={t.label}
+                  fileName={`${t.type}.jpg`}
+                  disabled={Boolean(busy) || (expiryRequiredFor(t) && !expiries[t.type])}
+                  testId={`bizdoc-camera-${t.type}`}
+                  onCapture={(f) => upload(t.type, f)}
+                />
                 {isOwnerId && sameKind && defaultKind !== idKind ? (
                   <button type="button" className="log-bizdoc__replace-id" data-testid="owner-id-replace-cancel" onClick={() => setIdKind(defaultKind)}>
                     Cancel
@@ -416,6 +446,12 @@ export function BusinessDocsPanel() {
           );
         })}
         {loading && !data ? <p className="log-hint">Loading your documents…</p> : null}
+        {optionalHidden ? (
+          <p className="log-hint log-bizdoc__optional-later" data-testid="bizdoc-optional-later">
+            Optional documents (tax certificate, proof of address) can be added any time in{" "}
+            <Link to="/edit-profile">Edit profile → Business documents</Link>.
+          </p>
+        ) : null}
       </div>
     </div>
   );

@@ -9,7 +9,7 @@
 const L = require("./lib");
 const fs = require("fs");
 const path = require("path");
-const { MB, REAL, diskOf, thumbOf, isJpeg, makeFixtures, makeOwner, jpegToPdf, toastHas, imagesLoaded, baseName } = require("./upload-helpers");
+const { MB, REAL, diskOf, thumbOf, isJpeg, makeFixtures, makeOwner, jpegToPdf, toastHas, countSoon, imagesLoaded, baseName } = require("./upload-helpers");
 const DOCS = require("./docs");
 
 const OID = (x) => new L.mongoose.Types.ObjectId(String(x));
@@ -74,7 +74,7 @@ async function waitJson(a, urlRe, method) {
     const photoInput = o.page.locator("form.log-fleet-form .log-photo-slot--add input[type=file]");
     // doc 12 · 4.3: 2 photos needed — the corrupt one plus a good JPEG
     await photoInput.setInputFiles([F.corrupt, F.jpg]);
-    L.check((await o.page.locator("form.log-fleet-form .log-photo-slot--filled").count()) === 2, "corrupt .jpg passes the browser check (it can't decode it)");
+    L.check((await countSoon(o.page.locator("form.log-fleet-form .log-photo-slot--filled"), 2)) === 2, "corrupt .jpg passes the browser check (it can't decode it)");
     let resp = waitJson(o, /\/api\/logistics\/asset$/, "POST");
     await o.page.locator('form.log-fleet-form button[type="submit"]').click();
     let body = await (await resp).json().catch(() => ({}));
@@ -87,7 +87,7 @@ async function waitJson(a, urlRe, method) {
     await o.page.locator("form.log-fleet-form .log-photo-slot--filled .log-photo-slot__remove").first().click();
     await photoInput.setInputFiles([F.exact10Jpg, F.reallyJpeg]);
     L.check(!(await L.waitText(o, /larger than 10 MB/, 1500)), "exactly 10 MB photo accepted by the picker");
-    L.check((await o.page.locator("form.log-fleet-form .log-photo-slot--filled").count()) === 2, "2 photos in the form");
+    L.check((await countSoon(o.page.locator("form.log-fleet-form .log-photo-slot--filled"), 2)) === 2, "2 photos in the form");
     resp = waitJson(o, /\/api\/logistics\/asset$/, "POST");
     await o.page.locator('form.log-fleet-form button[type="submit"]').click();
     body = await (await resp).json().catch(() => ({}));
@@ -176,7 +176,7 @@ async function waitJson(a, urlRe, method) {
     await o.page.waitForSelector(".log-modal .log-subpick__opt");
     await o.page.locator(".log-modal .log-subpick__opt").first().click();
     await o.page.locator("form.log-fleet-form .log-photo-slot--add input[type=file]").setInputFiles([F.extless, mem(F.disguised)]);
-    L.check((await o.page.locator("form.log-fleet-form .log-photo-slot--filled").count()) === 2, "both kept by the picker (no-extension image/heic + .jpg)");
+    L.check((await countSoon(o.page.locator("form.log-fleet-form .log-photo-slot--filled"), 2)) === 2, "both kept by the picker (no-extension image/heic + .jpg)");
     resp = waitJson(o, /\/api\/logistics\/asset$/, "POST");
     await o.page.locator('form.log-fleet-form button[type="submit"]').click();
     body = await (await resp).json().catch(() => ({}));
@@ -363,7 +363,7 @@ async function waitJson(a, urlRe, method) {
     await siteInput.setInputFiles(F.pdf);
     L.check(await toastHas(c, /photos must be images/), "site photo PDF → toast");
     await siteInput.setInputFiles([mem(path.join(REAL, "heic", "WhatsApp-Image-2026-10-14.heic"), "image/heic"), F.extless]);
-    L.check((await c.page.locator(".log-upload-thumb").count()) === 2, "2 site photos added");
+    L.check((await countSoon(c.page.locator(".log-upload-thumb"), 2)) === 2, "2 site photos added");
     resp = waitJson(c, /\/api\/logistics\/job$/, "POST");
     await c.page.locator('form.log-form-card--post button[type="submit"]').click();
     body = await (await resp).json().catch(() => ({}));
@@ -394,7 +394,7 @@ async function waitJson(a, urlRe, method) {
     L.check(toastBox && toastBox.x >= 0 && toastBox.x + toastBox.width <= 391, "phone: toast fits the screen", toastBox);
     await m.page.locator(".Toastify__close-button").first().click().catch(() => {});
     await mInput.setInputFiles([F.goodsHeic2, path.join(REAL, "zw/intl-1.jpg")]);
-    L.check((await m.page.locator(".log-upload-thumb").count()) === 2, "phone: 2 previews");
+    L.check((await countSoon(m.page.locator(".log-upload-thumb"), 2)) === 2, "phone: 2 previews");
     const over = await m.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     L.check(over <= 1, "phone: no sideways scroll with previews", over);
     await L.shot(m, "s18-phone-post-photos");

@@ -1,6 +1,6 @@
 import { apiErrorCode, apiErrorMessage, occupancyLabel, unitHeldByOther, unitOccupancy, whatsappExtrasLabel } from "./ownerOperator";
 import { ownerStatusControl } from "./ownerUnitStatus";
-import { assetBlockingTypes, docNeedsReplace } from "./docExpiry";
+import { assetBlockingTypes, attachReplacements, docNeedsReplace, setReplaceWindowDays } from "./docExpiry";
 import { logisticsNotificationDocPath } from "./logisticsNotificationNav";
 
 const operatorLive = { busy: true, by: "operator", reason: "live", operator: { id: "op1", name: "Tariro" } };
@@ -74,6 +74,38 @@ describe("documents", () => {
     expect(docNeedsReplace({ expires: "2020-01-01" })).toBe(true);
     expect(docNeedsReplace({ expires: "2999-01-01", review: { status: "verified" } })).toBe(false);
     expect(docNeedsReplace(null)).toBe(false);
+  });
+
+  test("v2.7.82: renewal window, waiting renewal shown under its copy (client item D)", () => {
+    const ymd = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+    setReplaceWindowDays(30);
+    const soon = { _id: "a", type: "rego", expires: ymd(20), review: { status: "verified" } };
+    expect(docNeedsReplace(soon)).toBe(true);
+    expect(docNeedsReplace({ ...soon, expires: ymd(90) })).toBe(false);
+    setReplaceWindowDays(120);
+    expect(docNeedsReplace({ ...soon, expires: ymd(90) })).toBe(true);
+    setReplaceWindowDays(30);
+    const rep = { _id: "b", type: "rego", replaces: "a", expires: ymd(400), review: { status: "pending" } };
+    const [cur, ...rest] = attachReplacements([soon, rep]);
+    expect(rest).toHaveLength(0);
+    expect(cur.replacement.status).toBe("pending");
+    expect(docNeedsReplace(cur)).toBe(false);
+    const [cur2] = attachReplacements([soon, { ...rep, review: { status: "rejected", reason: "blurred" } }]);
+    expect(cur2.replacement.reason).toBe("blurred");
+    expect(docNeedsReplace(cur2)).toBe(true);
+  });
+});
+
+describe("approval and unit-ready notifications open a page (30 Nov 2026)", () => {
+  test("owner and operator", () => {
+    localStorage.removeItem("owner_id");
+    expect(logisticsNotificationDocPath({ type: "LOGISTICS_ACCOUNT_APPROVAL", meta: { approval: "approved" } })).toBe("/logistics/owner/verification");
+    expect(logisticsNotificationDocPath({ type: "LOGISTICS_UNIT_READY", meta: { asset_id: "u9" } })).toBe("/logistics/owner/fleet/u9");
+    expect(logisticsNotificationDocPath({ type: "LOGISTICS_UNIT_NOT_READY" })).toBe("/logistics/owner/fleet");
+    localStorage.setItem("owner_id", "own1");
+    expect(logisticsNotificationDocPath({ type: "LOGISTICS_UNIT_READY", meta: { asset_id: "u9" } })).toBe("/logistics/driver");
+    expect(logisticsNotificationDocPath({ type: "LOGISTICS_ACCOUNT_APPROVAL" })).toBe("/logistics/driver");
+    localStorage.removeItem("owner_id");
   });
 });
 

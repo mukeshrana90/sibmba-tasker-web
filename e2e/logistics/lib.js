@@ -115,7 +115,12 @@ function uploadInitScript(relay) {
   };
 }
 
-const CAMERA_ARGS = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"];
+const CAMERA_ARGS = [
+  "--use-fake-ui-for-media-stream",
+  "--use-fake-device-for-media-stream",
+  // s51: extra Chrome flags, e.g. a small JS heap like a low-memory phone / in-app browser
+  ...String(process.env.E2E_CHROME_ARGS || "").split(/\s+/).filter(Boolean),
+];
 let browser;
 async function getBrowser() {
   if (!browser) browser = await chromium.launch(HEADED
@@ -153,7 +158,7 @@ function mockCameraScript() {
 }
 
 /** New isolated browser context for one actor; /api + /public go to the safe 4099 API. */
-async function actor(name, { geo = HOME, mobile = false, viewport = null, scale = 1 } = {}) {
+async function actor(name, { geo = HOME, mobile = false, viewport = null, scale = 1, context = {} } = {}) {
   const b = await getBrowser();
   const ctx = await b.newContext({
     ignoreHTTPSErrors: true,
@@ -161,6 +166,8 @@ async function actor(name, { geo = HOME, mobile = false, viewport = null, scale 
     deviceScaleFactor: scale,
     geolocation: geo,
     permissions: ["geolocation", "notifications", "camera"],
+    // s49: userAgent / hasTouch / isMobile for phone + in-app browser runs
+    ...context,
     // E2E_VIDEO=<dir>: record each actor's session as .webm
     ...(process.env.E2E_VIDEO ? { recordVideo: { dir: process.env.E2E_VIDEO, size: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 } } } : {}),
   });
@@ -485,10 +492,13 @@ async function fillSignupBusinessDocs(page, person, { tax = true, face = 5, taxE
   await page.locator('select[name="owner_id_kind"]').selectOption("national_id").catch(() => {});
   // 23 Nov (client): a national ID has no expiry field; other kinds still do
   const idExpiry = page.locator('input[name="owner_id_expires"]');
-  if (await idExpiry.count()) await idExpiry.fill(docExpiryYmd());
+  if (await idExpiry.count()) await setDateInput(page, idExpiry, docExpiryYmd());
   if (tax) {
-    await page.locator("#biz-tax").setInputFiles(f.tax).catch(() => {});
-    if (taxExpiry) await page.locator('input[name="tax_expires"]').fill(docExpiryYmd(1)).catch(() => {});
+    // 30 Nov 2026: sign-up shows only required documents — the tax row is on Edit profile
+    if (await page.locator("#biz-tax").count()) {
+      await page.locator("#biz-tax").setInputFiles(f.tax).catch(() => {});
+      if (taxExpiry) await setDateInput(page, page.locator('input[name="tax_expires"]'), docExpiryYmd(1)).catch(() => {});
+    }
   }
   return f;
 }
@@ -623,6 +633,23 @@ async function waitText(a, re, timeout = 12000) {
 }
 
 /** react-datepicker: open, go N months ahead (or back with negative), click day. */
+/**
+ * 30 Nov 2026 (client item E): set a LogisticsDateInput to "YYYY-MM-DD" the way a person
+ * does — open the calendar, choose the year and the month directly, tap the day.
+ */
+async function setDateInput(page, input, ymd) {
+  const [y, m, d] = String(ymd).slice(0, 10).split("-").map(Number);
+  await input.click();
+  const cal = page.locator(".log-datepicker").last();
+  await cal.waitFor({ state: "visible", timeout: 5000 });
+  await cal.locator(".log-dp-year__btn").click();
+  await cal.locator(`.log-dp-year__opt[data-year="${y}"]`).click();
+  await cal.locator('select[aria-label="Month"]').selectOption(String(m - 1));
+  const dd = String(d).padStart(3, "0");
+  await cal.locator(`.react-datepicker__day--${dd}:not(.react-datepicker__day--outside-month)`).first().click();
+  await page.waitForTimeout(200);
+}
+
 async function pickDate(page, input, monthsAhead = 6, day = 15) {
   await input.click();
   await page.waitForSelector(".react-datepicker", { timeout: 5000 });
@@ -756,4 +783,4 @@ async function done() {
   if (fail.length) process.exitCode = 1;
 }
 
-module.exports = { chooseOperatedBy, pickLicenceCategory, completeOperatorSetup, verifyFace, ensureRoadworthy, docExpiryYmd, fillSignupBusinessDocs, makeFleetReady, businessDocFiles, reviewDocs, verifyDocs, giveOperatorLicence, HOME, PLACES: castFor.PLACES, cast, docFile, typePhone, castPersonFor, closeDocs: DOCS.close, docRow, fillGoods, photoFixtures, addUnitPhotos, addFacePhoto, apiForm, setPlan, restartFreePeriod, adminToken, approveOwner, WEB, API, HARARE, sec, check, actor, shot, seedAuth, goto, tokenFor, api, db, bodyText, waitText, done, pickDate, pickLocation, typeMoney, postTransportJob, vehicleSelect, setInviteVia, makeCustomer, loadState, saveState, mongoose, results };
+module.exports = { setDateInput, chooseOperatedBy, pickLicenceCategory, completeOperatorSetup, verifyFace, ensureRoadworthy, docExpiryYmd, fillSignupBusinessDocs, makeFleetReady, businessDocFiles, reviewDocs, verifyDocs, giveOperatorLicence, HOME, PLACES: castFor.PLACES, cast, docFile, typePhone, castPersonFor, closeDocs: DOCS.close, docRow, fillGoods, photoFixtures, addUnitPhotos, addFacePhoto, apiForm, setPlan, restartFreePeriod, adminToken, approveOwner, WEB, API, HARARE, sec, check, actor, shot, seedAuth, goto, tokenFor, api, db, bodyText, waitText, done, pickDate, pickLocation, typeMoney, postTransportJob, vehicleSelect, setInviteVia, makeCustomer, loadState, saveState, mongoose, results };

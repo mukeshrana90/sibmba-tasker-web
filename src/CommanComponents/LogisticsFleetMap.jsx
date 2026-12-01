@@ -340,6 +340,10 @@ export function fleetMapDataKey(vehicles, jobs, showVehicles, showJobs, showLoca
   });
 }
 
+// 1 Dec: with no pins the map opens on Harare city, not the wide region view
+const HARARE = { lat: -17.8252, lng: 31.0335 };
+const HARARE_ZOOM = 11;
+
 /**
  * Full-width fleet map: vehicles (recent GPS) + pending job pickups.
  * Keeps one Leaflet instance and swaps markers — avoids _leaflet_pos crashes
@@ -353,7 +357,7 @@ export default function LogisticsFleetMap({
   showLocalJobs = true,
   jobHrefBase = "",
   height = 420,
-  // 23 Nov: where to look when there are no pins ({lat,lng}, zoom 9); default all Zimbabwe
+  // 23 Nov: where to look when there are no pins ({lat,lng}, zoom 9); default Harare city
   emptyCenter = null,
 }) {
   const elRef = useRef(null);
@@ -439,6 +443,8 @@ export default function LogisticsFleetMap({
           map.setView(bounds[0], 12, { animate: false });
         } else if (emptyCenterRef.current) {
           map.setView([emptyCenterRef.current.lat, emptyCenterRef.current.lng], 9, { animate: false });
+        } else {
+          map.setView([HARARE.lat, HARARE.lng], HARARE_ZOOM, { animate: false });
         }
       } catch {
         /* map mid-teardown */
@@ -457,7 +463,7 @@ export default function LogisticsFleetMap({
             zoomAnimation: false,
             fadeAnimation: false,
             markerZoomAnimation: false,
-          }).setView([-17.8252, 31.0335], 6);
+          }).setView([HARARE.lat, HARARE.lng], HARARE_ZOOM);
           mapRef.current = map;
 
           L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {

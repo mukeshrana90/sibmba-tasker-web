@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "react-bootstrap";
 import "../Assets/css/logistics-face-camera.css";
+import { markPrepared } from "../utils/shrinkImage";
 
 const NO_CAMERA = "No camera was found on this device. Use a phone or computer with a camera, then try again.";
 
@@ -24,8 +25,24 @@ export function cameraErrorMessage(err) {
   }
 }
 
-/** Live camera capture for face photos: no file picker, by design. */
-export default function LogisticsFaceCamera({ show, onHide, onCapture, title = "Take a face photo" }) {
+/**
+ * Live camera capture inside the page (getUserMedia). Face photos use it with
+ * no file picker, by design. 30 Nov 2026: also used for document / equipment
+ * photos (facingMode "environment") — the page stays open, so Android has no
+ * reason to close it for memory the way it can when the camera app opens.
+ */
+export default function LogisticsFaceCamera({
+  show,
+  onHide,
+  onCapture,
+  title = "Take a face photo",
+  facingMode = "user",
+  maxSide = 1280,
+  fileName = "face-photo.jpg",
+  hint = "Face the camera in good light, with your whole face in the frame.",
+  previewAlt = "Captured face",
+  testId = "face-camera",
+}) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [phase, setPhase] = useState("starting");
@@ -52,7 +69,7 @@ export default function LogisticsFaceCamera({ show, onHide, onCapture, title = "
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1280 } },
+        video: { facingMode, width: { ideal: Math.max(1280, maxSide) } },
         audio: false,
       });
       streamRef.current = stream;
@@ -65,11 +82,18 @@ export default function LogisticsFaceCamera({ show, onHide, onCapture, title = "
       setError(cameraErrorMessage(err));
       setPhase("error");
     }
-  }, [stop]);
+  }, [stop, facingMode, maxSide]);
 
   useEffect(() => {
     if (show) start();
-    else stop();
+    else {
+      stop();
+      // Free the captured photo once the window closes
+      setShot((old) => {
+        if (old?.url) URL.revokeObjectURL(old.url);
+        return null;
+      });
+    }
     return stop;
   }, [show, start, stop]);
 
@@ -77,12 +101,14 @@ export default function LogisticsFaceCamera({ show, onHide, onCapture, title = "
     const video = videoRef.current;
     if (!video?.videoWidth) return;
     const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1280 / video.videoWidth);
+    const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
     canvas.toBlob(
       (blob) => {
+        canvas.width = 0;
+        canvas.height = 0;
         if (!blob) {
           setError("We couldn't take that photo. Try again.");
           setPhase("error");
@@ -93,17 +119,17 @@ export default function LogisticsFaceCamera({ show, onHide, onCapture, title = "
         setPhase("captured");
       },
       "image/jpeg",
-      0.9
+      facingMode === "user" ? 0.9 : 0.85
     );
   };
 
   const use = () => {
-    onCapture(new File([shot.blob], "face-photo.jpg", { type: "image/jpeg" }));
+    onCapture(markPrepared(new File([shot.blob], fileName, { type: "image/jpeg" })));
     onHide();
   };
 
   return (
-    <Modal show={show} onHide={onHide} centered dialogClassName="log-face-camera" data-testid="face-camera">
+    <Modal show={show} onHide={onHide} centered dialogClassName={`log-face-camera${facingMode === "user" ? "" : " log-face-camera--rear"}`} data-testid={testId}>
       <Modal.Header closeButton>
         <Modal.Title>{title}</Modal.Title>
       </Modal.Header>
@@ -125,11 +151,11 @@ export default function LogisticsFaceCamera({ show, onHide, onCapture, title = "
               hidden={phase === "captured"}
               data-testid="face-camera-video"
             />
-            {shot ? <img src={shot.url} alt="Captured face" data-testid="face-camera-preview" /> : null}
+            {shot ? <img src={shot.url} alt={previewAlt} data-testid="face-camera-preview" /> : null}
           </div>
         )}
         {phase === "live" || phase === "starting" ? (
-          <p className="log-hint">Face the camera in good light, with your whole face in the frame.</p>
+          <p className="log-hint">{hint}</p>
         ) : null}
       </Modal.Body>
       {phase === "error" ? null : (

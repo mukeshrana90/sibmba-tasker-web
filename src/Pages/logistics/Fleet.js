@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import LogisticsMoneyInput from "../../CommanComponents/LogisticsMoneyInput";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LogisticsPlanBanner, {
@@ -50,7 +50,11 @@ import { operatorDocNeedsExpiry,
 import { MIN_ASSET_PHOTOS, ownerBodyTypeLabel, unitStatusChip } from "../../utils/ownerUnitStatus";
 import { focusField } from "../../utils/focusField";
 import { checkInviteEmail } from "../../utils/emailCheck";
-import { DOC_ACCEPT, PHOTO_ACCEPT, keepAllowedFiles } from "../../utils/uploadLimits";
+import { DOC_ACCEPT, PHOTO_ACCEPT, pickFiles } from "../../utils/uploadLimits";
+import LogisticsCameraButton from "../../CommanComponents/LogisticsCameraButton";
+import InAppBrowserNotice from "../../CommanComponents/InAppBrowserNotice";
+import LogisticsUnitSavedPanel from "../../CommanComponents/LogisticsUnitSavedPanel";
+import { revokeUrls, useFormDraft } from "../../utils/draftFiles";
 import LogisticsAddLock, { ADD_LOCKED_TITLE, useAddLocked } from "../../CommanComponents/LogisticsAddLock";
 import {
   UnitOperateControl,
@@ -162,6 +166,12 @@ function matchesFleetFilters(asset, filters) {
 }
 
 const emptyFleetFilters = () => ({ q: "", kind: "vehicle" });
+// 30 Nov 2026: no draft is kept for an add form nobody has filled in yet
+const FLEET_DRAFT_TEXT = ["name", "make", "model", "year", "registration", "chassis_number", "vin", "equipment", "price", "capacity_value"];
+const isUntouchedFleetForm = (f) =>
+  !(f?.photos || []).length &&
+  !Object.values(f?.docs || {}).some((d) => d?.file) &&
+  !FLEET_DRAFT_TEXT.some((k) => String(f?.[k] ?? "").trim());
 const FLEET_PAGE_SIZE = 10;
 
 function PhotoSlots({ files, onAdd, onRemove }) {
@@ -212,6 +222,15 @@ function PhotoSlots({ files, onAdd, onRemove }) {
           </label>
         ) : null}
       </div>
+      {files.length < 6 ? (
+        <LogisticsCameraButton
+          title="Photo of the unit"
+          fileName={`unit-photo-${files.length + 1}.jpg`}
+          testId="fleet-photo-camera"
+          className="log-upload-camera"
+          onCapture={(f) => onAdd([f])}
+        />
+      ) : null}
       <p className="log-hint">
         At least {MIN_ASSET_PHOTOS} real photos of this unit (no stock or AI images).
       </p>
@@ -277,6 +296,7 @@ function DocRows({ items, docs, onPick, onExpiry, kind = "vehicle", redPlate = f
               </span>
               <LogisticsDateInput
                 pickerOnly
+                expiry
                 value={entry?.expires || ""}
                 onChange={(e) => onExpiry?.(d.id, e.target.value)}
                 required={ASSET_COMPLIANCE_TYPES.includes(d.id) && Boolean(entry?.file)}
@@ -291,14 +311,21 @@ function DocRows({ items, docs, onPick, onExpiry, kind = "vehicle", redPlate = f
                 type="file"
                 accept={DOC_ACCEPT}
                 hidden
-                onChange={(e) => {
-                  const [f] = keepAllowedFiles(e.target.files);
+                onChange={async (e) => {
+                  const [f] = await pickFiles(e);
                   if (f) onPick(d.id, f);
-                  e.target.value = "";
                 }}
               />
               {fileLabel ? "↻" : "+"}
             </label>
+            <LogisticsCameraButton
+              iconOnly
+              label={`Take a photo of the ${String(d.label || "document").toLowerCase()}`}
+              title={d.label}
+              fileName={`${d.id}.jpg`}
+              testId={`fleet-doc-camera-${d.id}`}
+              onCapture={(f) => onPick(d.id, f)}
+            />
           </li>
         );
       })}
@@ -363,6 +390,45 @@ export default function LogisticsFleet() {
   const { cabEnabled } = useLogisticsConfig();
   // Set when the unit saved but its operator invite didn't: the next save retries only the invite
   const [savedUnitId, setSavedUnitId] = useState(null);
+  // Client point 4: "Saved — what happens next" for the unit just added
+  const [justSaved, setJustSaved] = useState(null);
+  const savedSummary = (id) => ({
+    id: id ? String(id) : null,
+    name: String(form.name || form.registration || "").trim(),
+    kind: isCabCategory(form.category) ? "cab" : isPlantCategory(form.category) ? "equipment" : "vehicle",
+    operatedBy: form.operated_by || "later",
+    operatorName: form.operated_by === "invite" ? String(form.op?.full_name || "").trim() : "",
+  });
+  // 30 Nov 2026 (client, S23+): the phone may close the page while the camera or
+  // gallery is open — the add form, its photos and papers are kept as you go
+  const fleetDraft = useFormDraft("fleet-add", form, {
+    enabled: showForm && !savedUnitId,
+    isEmpty: isUntouchedFleetForm,
+    onRestore: (draft) => {
+      if (!draft || isUntouchedFleetForm(draft)) return;
+      setForm({
+        ...emptyForm(),
+        ...draft,
+        op: { ...emptyUnitOperator(), ...(draft.op || {}) },
+        docs: draft.docs || {},
+        photos: (draft.photos || [])
+          .filter((ph) => ph?.file)
+          .map((ph) => ({ ...ph, name: ph.name || ph.file.name, url: URL.createObjectURL(ph.file) })),
+      });
+      toast.info("We kept the equipment you were adding, with its photos and papers. Check it and save.", {
+        toastId: "fleet-draft-restored",
+      });
+    },
+  });
+  const { clear: clearFleetDraft } = fleetDraft;
+  // Saved on the server → the draft is done
+  useEffect(() => {
+    if (savedUnitId) clearFleetDraft();
+  }, [savedUnitId, clearFleetDraft]);
+  // Photo previews are freed when the page goes
+  const photosRef = useRef([]);
+  photosRef.current = form.photos;
+  useEffect(() => () => revokeUrls(photosRef.current), []);
   const [applied, setApplied] = useState(() => ({
     ...emptyFleetFilters(),
     kind: initialKind,
@@ -516,6 +582,7 @@ export default function LogisticsFleet() {
   }, [dispatch, form.registration, form.chassis_number]);
 
   const openAdd = () => {
+    setJustSaved(null);
     setForm(emptyForm());
     setIdErrors({ registration: "", chassis_number: "" });
     setShowForm(true);
@@ -526,15 +593,16 @@ export default function LogisticsFleet() {
     form.photos.forEach((p) => {
       if (p?.url) URL.revokeObjectURL(p.url);
     });
+    clearFleetDraft();
     setShowForm(false);
     setForm(emptyForm());
     setSavedUnitId(null);
     if (showAddByRoute) navigate("/logistics/owner/fleet", { replace: true });
   };
 
-  const onAddPhotos = (e) => {
-    const picked = keepAllowedFiles(e.target.files, { imagesOnly: true });
-    e.target.value = "";
+  // e: input change event, or File[] from the in-page camera
+  const onAddPhotos = async (e) => {
+    const picked = Array.isArray(e) ? e : await pickFiles(e, { imagesOnly: true });
     if (!picked.length) return;
     setForm((f) => {
       const next = [...f.photos];
@@ -660,7 +728,10 @@ export default function LogisticsFleet() {
     if (savedUnitId) {
       setSaving(true);
       try {
-        if (await attachOperator(savedUnitId)) await finishAdd();
+        if (await attachOperator(savedUnitId)) {
+          setJustSaved(savedSummary(savedUnitId));
+          await finishAdd();
+        }
       } finally {
         setSaving(false);
       }
@@ -792,7 +863,10 @@ export default function LogisticsFleet() {
           toast.info("Saved. Use \"Use this unit myself\" when you are ready to go live on it.");
           refreshLogisticsAccount();
         }
-        if (cab || (await attachOperator(newUnitId))) await finishAdd();
+        if (cab || (await attachOperator(newUnitId))) {
+          setJustSaved(savedSummary(newUnitId));
+          await finishAdd();
+        }
       } else {
         if (isPlanLimitError(res?.payload)) {
           toast.error(`${res.payload.message} Tap to see plans.`, {
@@ -972,6 +1046,7 @@ export default function LogisticsFleet() {
       {showForm && approvalLocked ? <LogisticsAddLock what="equipment" /> : null}
       {showForm && !approvalLocked ? (
         <form className="log-form-card log-fleet-form" onSubmit={add} noValidate>
+          <InAppBrowserNotice />
           <div className="log-fleet-form__title-row">
             <h2 className="log-sect" style={{ margin: 0 }}>
               Add equipment
@@ -1172,6 +1247,8 @@ export default function LogisticsFleet() {
                 Registration plate and chassis must be unique on Simba Tasker. Plate
                 uses capital letters and numbers only.
               </p>
+              {/* 30 Nov 2026: plate, chassis and VIN on one row */}
+              <div className="log-field--full log-identity-row">
               <label
                 data-field="registration"
                 className={`log-field${idErrors.registration ? " log-field--error" : ""}`}
@@ -1206,6 +1283,15 @@ export default function LogisticsFleet() {
                   <span className="log-field-error">{idErrors.chassis_number}</span>
                 ) : null}
               </label>
+              <label className="log-field">
+                <span className="log-fl">VIN</span>
+                <input
+                  value={form.vin}
+                  onChange={set("vin")}
+                  placeholder="e.g. JALFSR34H7K012345"
+                />
+              </label>
+              </div>
               {cab ? (
               <label className="log-check log-field--full" data-field="red_plate">
                 <input
@@ -1221,14 +1307,6 @@ export default function LogisticsFleet() {
                 </span>
               </label>
               ) : null}
-              <label className="log-field log-field--full">
-                <span className="log-fl">VIN</span>
-                <input
-                  value={form.vin}
-                  onChange={set("vin")}
-                  placeholder="e.g. JALFSR34H7K012345"
-                />
-              </label>
 
               {cab ? (
               <p className="log-hint log-field--full">
@@ -1276,6 +1354,8 @@ export default function LogisticsFleet() {
               </label>
               </div>
 
+              {/* 30 Nov 2026: the choice and its details in one box */}
+              <div className="log-field--full log-who-box" data-testid="who-operates-box">
               <WhoOperatesField
                 simple
                 value={form.operated_by}
@@ -1286,10 +1366,11 @@ export default function LogisticsFleet() {
                 value={form.op}
                 onChange={(op) => setForm((f) => ({ ...f, op: typeof op === "function" ? op(f.op) : op }))}
               />
-              <p className="log-hint log-field--full">
+              <p className="log-hint log-who-box__hint">
                 Every unit needs someone to operate it — customers can't find or
                 book it until you or an assigned operator goes live on it.
               </p>
+              </div>
               </>
               )}
 
@@ -1495,6 +1576,7 @@ export default function LogisticsFleet() {
                 </label>
               ) : null}
 
+              <div className="log-field--full log-who-box" data-testid="who-operates-box">
               <WhoOperatesField
                 simple
                 value={form.operated_by}
@@ -1505,6 +1587,7 @@ export default function LogisticsFleet() {
                 value={form.op}
                 onChange={(op) => setForm((f) => ({ ...f, op: typeof op === "function" ? op(f.op) : op }))}
               />
+              </div>
 
               <div className="log-field--full">
                 <LogisticsLocationField
@@ -1600,14 +1683,8 @@ export default function LogisticsFleet() {
             </p>
           </div>
 
-          <label className="log-check" style={{ marginTop: 12 }}>
-            <input
-              type="checkbox"
-              checked={form.direct_booking_enabled}
-              onChange={set("direct_booking_enabled")}
-            />
-            Allow direct booking from Hub / Search
-          </label>
+          {/* 30 Nov 2026: "Allow direct booking" hidden on Add — new units allow it
+              (default on); it can still be changed on the unit's page */}
 
           </fieldset>
 
@@ -1623,6 +1700,13 @@ export default function LogisticsFleet() {
         </form>
       ) : null}
 
+      {justSaved && !showForm ? (
+        <LogisticsUnitSavedPanel
+          saved={justSaved}
+          unit={assets.find((x) => String(x._id) === String(justSaved.id))}
+          onClose={() => setJustSaved(null)}
+        />
+      ) : null}
       {loading ? (
         <LogisticsGridSkeleton cards={6} label="Loading fleet" />
       ) : assets.length ? (

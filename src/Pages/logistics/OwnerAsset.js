@@ -24,6 +24,7 @@ import LogisticsDateInput from "../../CommanComponents/LogisticsDateInput";
 import {
   ASSET_COMPLIANCE_TYPES,
   REMINDER_HINT,
+  attachReplacements,
   docExpiryChip,
   docReviewChip,
   docRuleHint,
@@ -34,12 +35,14 @@ import { DEFAULT_COUNTRY_CODE } from "../../utils/logisticsPhone";
 import { focusField } from "../../utils/focusField";
 import { MIN_ASSET_PHOTOS, ownerUnitHeadline, photosMissingNote, unitStatusChip } from "../../utils/ownerUnitStatus";
 import { apiErrorMessage, isApiFailure } from "../../utils/ownerOperator";
-import LogisticsDocReplace, { DocWarning } from "../../CommanComponents/LogisticsDocReplace";
+import LogisticsDocReplace, { DocRenewalNote, DocWarning } from "../../CommanComponents/LogisticsDocReplace";
+import { LogisticsDocLink } from "../../CommanComponents/LogisticsDocViewer";
 import { UnitOperateControl, useOwnerOnUnit } from "../../CommanComponents/LogisticsOwnerOperator";
 import useDocDeepLink from "../../Hooks/useDocDeepLink";
 import { formatRate, rateUnitOf } from "../../utils/assetRate";
 import LogisticsMoneyInput from "../../CommanComponents/LogisticsMoneyInput";
-import { DOC_ACCEPT, PHOTO_ACCEPT, keepAllowedFiles } from "../../utils/uploadLimits";
+import { DOC_ACCEPT, PHOTO_ACCEPT, pickFiles } from "../../utils/uploadLimits";
+import LogisticsCameraButton from "../../CommanComponents/LogisticsCameraButton";
 import { useLogisticsConfig } from "../../CommanComponents/useLogisticsConfig";
 import LogisticsLocationField from "../../CommanComponents/LogisticsLocationField";
 
@@ -247,8 +250,9 @@ export default function LogisticsOwnerAsset() {
   const resetDocEditors = (next) => {
     const defs =
       next?.kind === "equipment" ? EQUIPMENT_DOC_DEFS : VEHICLE_DOC_DEFS;
+    // v2.7.82: current copies only; a waiting renewal locks the date (it's being checked)
     const existingByType = new Map(
-      (next?.documents || []).map((d) => [String(d.type || "other"), d])
+      attachReplacements(next?.documents || []).map((d) => [String(d.type || "other"), d])
     );
     const drafts = {};
     for (const def of defs) {
@@ -258,6 +262,7 @@ export default function LogisticsOwnerAsset() {
         name: existing?.name || null,
         expires: toDateInput(existing?.expires),
         file: null,
+        renewing: Boolean(existing?.replacement && existing.replacement.status !== "rejected"),
       };
       existingByType.delete(def.id);
     }
@@ -267,6 +272,7 @@ export default function LogisticsOwnerAsset() {
         name: existing?.name || null,
         expires: toDateInput(existing?.expires),
         file: null,
+        renewing: Boolean(existing?.replacement && existing.replacement.status !== "rejected"),
       };
     }
     setDocDrafts(drafts);
@@ -412,9 +418,9 @@ export default function LogisticsOwnerAsset() {
     }
   };
 
-  const onAddPhotos = (e) => {
-    const picked = keepAllowedFiles(e.target.files, { imagesOnly: true });
-    e.target.value = "";
+  // e: input change event, or File[] from the in-page camera
+  const onAddPhotos = async (e) => {
+    const picked = Array.isArray(e) ? e : await pickFiles(e, { imagesOnly: true });
     if (!picked.length) return;
     setNewPhotos((prev) => {
       const next = [...prev];
@@ -559,7 +565,7 @@ export default function LogisticsOwnerAsset() {
           docTypes.push(type);
           docExpires.push(entry.expires || "");
           docNames.push(entry.name || entry.file.name || type);
-        } else if (entry?.url) {
+        } else if (entry?.url && !entry.renewing) {
           expiryUpdates.push({ type, expires: entry.expires || "" });
         }
       });
@@ -670,8 +676,14 @@ export default function LogisticsOwnerAsset() {
       toast.error(apiErrorMessage(res?.payload, "Could not replace the document"));
       return false;
     }
-    toast.success("Document replaced — Simba Tasker will check it");
     await load();
+    // v2.7.82: a renewal of a valid copy doesn't stop the unit
+    const after = attachReplacements(res?.payload?.data?.asset?.documents || []).find((d) => d.type === type);
+    toast.success(
+      after?.replacement
+        ? "Renewal uploaded — the current copy keeps counting until Simba Tasker checks the new one"
+        : "Document replaced — Simba Tasker will check it"
+    );
     return true;
   };
 
@@ -722,7 +734,8 @@ export default function LogisticsOwnerAsset() {
   const photos = (asset?.photos || [])
     .map(assetPhotoUrl)
     .filter(Boolean);
-  const documents = Array.isArray(asset?.documents) ? asset.documents : [];
+  // v2.7.82: a waiting renewal shows under its current copy, not as a row of its own
+  const documents = attachReplacements(Array.isArray(asset?.documents) ? asset.documents : []);
   const rejectedPhotos = (asset?.photo_reviews || []).filter((r) => r?.status === "rejected");
   const active = Number(asset?.is_active) === 1;
   const vin = assetVin(asset);
@@ -952,6 +965,24 @@ export default function LogisticsOwnerAsset() {
                       <strong>Not bookable right now</strong> — {customerView.state_label || "offline"}.
                     </>
                   )}
+                </p>
+              </div>
+            ) : null}
+
+            {/* Client point 4 (30 Nov 2026): while the papers block it, also say what else is
+                still needed — not only the first reason */}
+            {active &&
+            customerView &&
+            !customerView.bookable &&
+            (customerView.status_detail === "Documents expired" ||
+              / required$| rejected$|^Awaiting document check$/.test(String(customerView.status_detail || ""))) &&
+            !operators.length &&
+            !asset?.owner_operating ? (
+              <div className="log-callout log-callout--warn" style={{ marginBottom: 16 }} data-testid="unit-also-needed">
+                <p>
+                  <strong>Also needed: someone to run it.</strong> After the papers are verified, customers can book this
+                  unit only while an operator, or you, are live on it. Assign one under Operators below, or use it
+                  yourself.
                 </p>
               </div>
             ) : null}
@@ -1202,6 +1233,15 @@ export default function LogisticsOwnerAsset() {
                       </label>
                     ) : null}
                   </div>
+                  {keptPhotos.length + newPhotos.length < 12 ? (
+                    <LogisticsCameraButton
+                      title="Photo of the unit"
+                      fileName="unit-photo.jpg"
+                      testId="asset-photo-camera"
+                      className="log-upload-camera"
+                      onCapture={(f) => onAddPhotos([f])}
+                    />
+                  ) : null}
                   <span className="log-weight-hint">
                     At least {MIN_ASSET_PHOTOS} real photos. Remove photos with ×, or add new ones before saving.
                   </span>
@@ -1256,6 +1296,8 @@ export default function LogisticsOwnerAsset() {
                             </span>
                             <LogisticsDateInput
                               pickerOnly
+                              expiry
+                              disabled={Boolean(entry.renewing && !entry.file)}
                               value={entry.expires || ""}
                               onChange={(e) =>
                                 onDocExpiry(d.id, e.target.value)
@@ -1266,16 +1308,19 @@ export default function LogisticsOwnerAsset() {
                             {(entry.file || entry.url) && !entry.expires && ASSET_COMPLIANCE_TYPES.includes(d.id) ? (
                               <span className="log-field-error">Expiry date is required</span>
                             ) : null}
+                            {entry.renewing && !entry.file ? (
+                              <small className="log-hint" data-testid="doc-renewing-lock">Renewal waiting for Simba Tasker&apos;s check</small>
+                            ) : null}
                           </label>
                           {entry.url && !entry.file ? (
-                            <a
+                            <LogisticsDocLink
                               className="logistics-cta logistics-cta--ghost"
-                              href={assetPhotoUrl(entry.url) || entry.url}
-                              target="_blank"
-                              rel="noreferrer"
+                              url={assetPhotoUrl(entry.url) || entry.url}
+                              name={entry.name}
+                              title={d.label}
                             >
                               Open
-                            </a>
+                            </LogisticsDocLink>
                           ) : null}
                           <label
                             className="log-doc-row__add"
@@ -1285,14 +1330,21 @@ export default function LogisticsOwnerAsset() {
                               type="file"
                               accept={DOC_ACCEPT}
                               hidden
-                              onChange={(e) => {
-                                const [f] = keepAllowedFiles(e.target.files);
+                              onChange={async (e) => {
+                                const [f] = await pickFiles(e);
                                 if (f) onPickDoc(d.id, f);
-                                e.target.value = "";
                               }}
                             />
                             {fileLabel ? "↻" : "+"}
                           </label>
+                          <LogisticsCameraButton
+                            iconOnly
+                            label={`Take a photo of the ${String(d.label || "document").toLowerCase()}`}
+                            title={d.label}
+                            fileName={`${d.id}.jpg`}
+                            testId={`asset-doc-camera-${d.id}`}
+                            onCapture={(f) => onPickDoc(d.id, f)}
+                          />
                         </li>
                       );
                     })}
@@ -1519,6 +1571,11 @@ export default function LogisticsOwnerAsset() {
                             {doc.expires ? ` · expires ${fmtExpiry(doc.expires)}` : ""}
                           </p>
                           <DocWarning doc={doc} />
+                          <DocRenewalNote
+                            doc={doc}
+                            urlOf={assetPhotoUrl}
+                            label={DOC_LABELS[doc.type] || doc.type || "Document"}
+                          />
                         </span>
                         {showChip ? (
                           <span className={`log-chip log-chip--${chip.tone}`}>{chip.label}</span>
@@ -1532,14 +1589,14 @@ export default function LogisticsOwnerAsset() {
                           </span>
                         ) : null}
                         {doc.url ? (
-                          <a
+                          <LogisticsDocLink
                             className="logistics-cta logistics-cta--ghost"
-                            href={assetPhotoUrl(doc.url) || doc.url}
-                            target="_blank"
-                            rel="noreferrer"
+                            url={assetPhotoUrl(doc.url) || doc.url}
+                            name={doc.name}
+                            title={DOC_LABELS[doc.type] || doc.type || "Document"}
                           >
                             Open
-                          </a>
+                          </LogisticsDocLink>
                         ) : (
                           <span className="log-chip log-chip--active">Added</span>
                         )}

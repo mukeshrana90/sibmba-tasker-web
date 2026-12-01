@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import Api from "../Services/api";
 
 // v2.7.36 — admin account state for owners / operators, from GET /logistics/me
@@ -159,6 +159,9 @@ function ResubmitButton() {
 /** Shown above every owner / operator page while Simba admin has restricted the fleet. */
 export default function LogisticsAccountBanner({ isDriver }) {
   const account = useLogisticsAccount();
+  const { pathname } = useLocation();
+  // 30 Nov 2026: the Business documents page says the same thing in its own callout
+  const onDocsPage = !isDriver && pathname.startsWith("/logistics/owner/verification");
   const support = isDriver ? "/logistics/driver/support" : "/logistics/owner/support";
   // v2.7.36: admin suspension / account being closed (self or the fleet owner)
   if (account?.suspended || account?.deletion_pending) {
@@ -176,7 +179,7 @@ export default function LogisticsAccountBanner({ isDriver }) {
   }
   // v2.7.49: new company waiting for (or refused) Simba approval
   const approval = account?.approval?.status;
-  if (!account?.banned && (approval === "pending" || approval === "rejected")) {
+  if (!account?.banned && (approval === "pending" || approval === "rejected") && !(onDocsPage && approval === "pending")) {
     const fleet = account.scope === "fleet";
     return (
       <div

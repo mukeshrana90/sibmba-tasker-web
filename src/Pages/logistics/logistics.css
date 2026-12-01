@@ -3284,7 +3284,10 @@
 .log-form-actions {
   margin-top: 1.5rem;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
 }
 
 .log-form-actions .logistics-cta {
@@ -9202,6 +9205,23 @@ a.log-mt-transit-link:hover {
   margin-top: 3px;
   accent-color: var(--primary, #0f5c4c);
 }
+/* 30 Nov 2026: the card sits inside .log-field, whose text-input style
+   (width 100%, padding, border) stretched this checkbox into a long bar */
+.log-field .log-invite-via__opt input[type="checkbox"] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  box-shadow: none;
+  cursor: pointer;
+}
+.log-invite-via__opt > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .log-invite-via__opt b {
   display: block;
   font-size: 0.92rem;
@@ -11952,8 +11972,9 @@ button.logistics-cta.is-locked {
   min-width: 0;
 }
 .log-who-operates__opt.is-selected {
-  border-color: #16794c;
-  box-shadow: 0 0 0 1px #16794c inset;
+  border-color: var(--primary, #0f5c4c);
+  box-shadow: 0 0 0 1px var(--primary, #0f5c4c) inset;
+  background: var(--primary-soft, #e6f0ec);
 }
 .log-who-operates__opt b,
 .log-who-operates__opt small {
@@ -11967,6 +11988,49 @@ button.logistics-cta.is-locked {
   width: auto;
   margin-top: 3px;
   flex: none;
+  accent-color: var(--primary, #0f5c4c);
+}
+/* 30 Nov 2026: "I operate it myself" setup sits in one card under the choice
+   (same card as the invite form under "Invite a new operator") */
+.log-who-operates__panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid #e6e0d6;
+  border-radius: 12px;
+  background: #fff;
+}
+.log-who-operates__panel.is-ready {
+  border-color: #cfe3cf;
+  background: #f3f9f3;
+}
+.log-who-operates__panel-head b {
+  display: block;
+  font-size: 0.95rem;
+  color: var(--ink, #1e1a15);
+}
+.log-who-operates__panel-head small {
+  display: block;
+  margin-top: 2px;
+  color: #6b6459;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+.log-who-operates__ready {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  color: #1f4d22;
+  font-size: 0.9rem;
+}
+.log-who-operates__ready span {
+  color: #1f7a4d;
+  font-weight: 700;
+}
+.log-who-operates__panel .log-owner-op-setup {
+  margin-top: 0;
 }
 .log-owner-op-setup {
   display: flex;
@@ -11979,11 +12043,35 @@ button.logistics-cta.is-locked {
   align-self: flex-start;
 }
 .log-owner-op-setup__blocks {
+  display: grid;
+  gap: 6px;
   margin: 0;
-  padding: 10px 12px 10px 28px;
-  background: #fff6e8;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border: 1px solid #efe9de;
+  border-radius: 10px;
+  background: #fbf9f4;
+  list-style: none;
   font-size: 0.86rem;
+}
+.log-owner-op-setup__blocks li {
+  position: relative;
+  padding-left: 18px;
+  color: #3a332b;
+}
+.log-owner-op-setup__blocks li::before {
+  content: "";
+  position: absolute;
+  top: 0.45em;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d4a017;
+}
+.log-owner-op-setup__status {
+  margin: 0;
+  font-weight: 600;
+  color: #3a332b;
 }
 .log-doc-row__warn {
   display: block;
@@ -12840,4 +12928,353 @@ button.logistics-cta.is-locked {
     align-items: center;
     justify-content: center;
   }
+}
+
+/* 30 Nov 2026: in-page camera button under a photo picker (phones only) */
+.log-upload-camera {
+  margin-top: 8px;
+}
+
+/* 30 Nov 2026 (client item E): expiry quick picks + phone calendar window */
+.log-datepicker .log-dp-quick {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid #eee7da;
+  text-align: left;
+}
+.log-datepicker .log-dp-quick__label {
+  color: #6b6358;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.log-datepicker .log-dp-quick__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.log-datepicker .log-dp-quick__chip {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid #d8d0c3;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--primary, #0f5c4c);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.log-datepicker .log-dp-quick__chip:hover,
+.log-datepicker .log-dp-quick__chip:focus-visible {
+  outline: none;
+  border-color: var(--primary, #0f5c4c);
+  background: var(--primary-soft, #e6f0ec);
+}
+.log-datepicker .log-dp-quick__hint {
+  color: #8a8174;
+  font-size: 0.74rem;
+}
+/* Phones: react-datepicker withPortal — centred window, bigger targets */
+.react-datepicker__portal {
+  background-color: rgba(28, 26, 23, 0.55);
+}
+.react-datepicker__portal .log-datepicker.react-datepicker {
+  max-width: calc(100vw - 24px);
+  font-size: 1rem;
+}
+.react-datepicker__portal .log-datepicker .react-datepicker__day,
+.react-datepicker__portal .log-datepicker .react-datepicker__day-name {
+  width: 2.5rem;
+  line-height: 2.5rem;
+  margin: 0.1rem;
+}
+.react-datepicker__portal .log-datepicker .react-datepicker__header__dropdown select,
+.react-datepicker__portal .log-datepicker .log-dp-year__btn {
+  height: 40px;
+  font-size: 1rem;
+}
+.react-datepicker__portal .log-datepicker .log-dp-year__opt {
+  height: 42px;
+}
+@media (max-width: 360px) {
+  .react-datepicker__portal .log-datepicker .react-datepicker__day,
+  .react-datepicker__portal .log-datepicker .react-datepicker__day-name {
+    width: 2.15rem;
+    line-height: 2.15rem;
+  }
+}
+
+/* 30 Nov 2026: Add form — plate / chassis / VIN on one row; stacked on phones */
+.log-identity-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.log-identity-row > .log-field {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .log-identity-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Client point 4 (30 Nov 2026): "Saved — what happens next" after adding a unit */
+.log-unit-saved {
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border: 1px solid #cfe3cf;
+  border-radius: 14px;
+  background: #f3f9f3;
+}
+.log-unit-saved__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.log-unit-saved__head h3 {
+  margin: 0;
+  color: #1f4d22;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.log-unit-saved__close {
+  border: 0;
+  background: none;
+  color: #5c7a5e;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.log-unit-saved__steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.log-unit-saved__steps li {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff;
+}
+.log-unit-saved__steps b {
+  display: block;
+  font-size: 0.86rem;
+}
+.log-unit-saved__steps small {
+  color: #5f574c;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.log-unit-saved__mark {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #e7e2d8;
+  color: #5f574c;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.log-unit-saved__steps li.is-done .log-unit-saved__mark {
+  background: #1f7a4d;
+  color: #fff;
+}
+.log-unit-saved__steps li.is-wait .log-unit-saved__mark {
+  background: #f3e2b3;
+  color: #7a5a00;
+}
+.log-unit-saved__steps li.is-todo .log-unit-saved__mark {
+  background: #f6d2cc;
+  color: #a12a17;
+}
+.log-unit-saved__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Client point 4 (30 Nov 2026): owner "Getting started" checklist on the dashboard */
+.log-setup {
+  margin: 0 0 18px;
+  padding: 18px 20px;
+  border: 1px solid #e6dfd1;
+  border-radius: 16px;
+  background: #fff;
+}
+.log-setup.is-complete {
+  border-color: #cfe3cf;
+  background: #f3f9f3;
+}
+.log-setup__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.log-setup__head h2 {
+  margin: 0 0 2px;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+.log-setup__head p {
+  margin: 0;
+  color: #6b6459;
+  font-size: 0.88rem;
+}
+.log-setup__bar {
+  height: 6px;
+  margin: 12px 0 14px;
+  border-radius: 999px;
+  background: #eee7da;
+  overflow: hidden;
+}
+.log-setup__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary, #0f5c4c);
+  transition: width 0.3s ease;
+}
+.log-setup__steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.log-setup__steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #efe9de;
+  border-radius: 12px;
+}
+.log-setup__steps li.is-current {
+  border-color: var(--primary, #0f5c4c);
+  background: var(--primary-soft, #e6f0ec);
+}
+.log-setup__mark {
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #eee7da;
+  color: #5f574c;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.log-setup__steps li.is-done .log-setup__mark {
+  background: #1f7a4d;
+  color: #fff;
+}
+.log-setup__steps li.is-wait .log-setup__mark {
+  background: #f3e2b3;
+  color: #7a5a00;
+}
+.log-setup__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.log-setup__body b {
+  display: block;
+  font-size: 0.92rem;
+}
+.log-setup__body small {
+  color: #6b6459;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.log-setup__steps li.is-done .log-setup__body b {
+  color: #5f574c;
+}
+.log-setup__action {
+  flex: 0 0 auto;
+  min-height: 38px;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .log-setup__steps li {
+    flex-wrap: wrap;
+  }
+  .log-setup__action {
+    width: 100%;
+  }
+}
+
+/* 30 Nov 2026: "Who operates this?" — the choice and its details in ONE box */
+.log-who-box {
+  display: grid;
+  gap: 0;
+  padding: 16px;
+  border: 1px solid #e6e0d6;
+  border-radius: 14px;
+  background: #fff;
+}
+.log-who-box > .log-who-operates {
+  margin: 0;
+}
+/* Details of the picked option: a section of the same box, not a second card */
+.log-who-box .log-who-operates__panel,
+.log-who-box .log-unit-op-step,
+.log-who-box [data-field="op_existing"] {
+  margin: 14px 0 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid #eee7da;
+  border-radius: 0;
+  background: transparent;
+}
+.log-who-box .log-who-operates__panel.is-ready {
+  padding: 12px 14px;
+  border: 1px solid #cfe3cf;
+  border-radius: 10px;
+  background: #f3f9f3;
+}
+.log-who-box .log-who-operates__more {
+  margin-top: 12px;
+}
+.log-who-box__hint {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #eee7da;
+  font-size: 0.84rem;
+}
+/* the operator step's inner fields keep their own spacing */
+.log-who-box .log-unit-op-step {
+  display: grid;
+  gap: 14px;
+}
+
+/* 30 Nov 2026: Business documents page — launch info as a tidy strip, no stacked yellow boxes */
+.log-bizdoc-launch {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid #eee7da;
+  border-radius: 12px;
+  background: #fbf9f4;
+}
+.log-bizdoc-launch:empty {
+  display: none;
+}
+.log-bizdoc-launch .log-launch-line {
+  margin: 0;
+}
+.log-who-box .log-who-operates__options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
 }

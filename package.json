@@ -19,6 +19,7 @@
     "fullcalendar": "^6.1.15",
     "js-cookie": "^3.0.5",
     "moment": "^2.30.1",
+    "pdfjs-dist": "3.11.174",
     "rc-slider": "^11.1.8",
     "react": "^18.3.1",
     "react-bootstrap": "^2.10.4",

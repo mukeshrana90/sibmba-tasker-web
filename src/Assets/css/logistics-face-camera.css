@@ -40,3 +40,94 @@
 .log-invite-fix {
   margin-top: 6px;
 }
+
+/* 30 Nov 2026: back camera for documents / equipment — not mirrored, whole frame shown */
+.log-face-camera--rear .log-face-camera__frame video {
+  transform: none;
+}
+.log-face-camera--rear .log-face-camera__frame video,
+.log-face-camera--rear .log-face-camera__frame img {
+  object-fit: contain;
+}
+.log-camera-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #d8d0c3;
+  border-radius: 999px;
+  background: #fff;
+  color: #3a332b;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.log-camera-btn:hover:not(:disabled) {
+  border-color: #b9b2a7;
+  background: #faf7f2;
+}
+.log-camera-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.log-camera-btn svg {
+  flex: 0 0 auto;
+}
+.log-camera-btn--icon {
+  padding: 6px;
+}
+.log-inapp-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #ecd9a8;
+  border-radius: 10px;
+  background: #fff8e6;
+  color: #4d3d14;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.log-inapp-notice p {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.log-inapp-notice__actions {
+  display: flex;
+  gap: 8px;
+}
+.log-inapp-notice__actions a,
+.log-inapp-notice__actions button {
+  padding: 5px 10px;
+  border: 1px solid #d9bf7a;
+  border-radius: 999px;
+  background: #fff;
+  color: #4d3d14;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.log-inapp-notice__close {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: #7a6a3e;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.log-draft-restored {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #cfe3cf;
+  border-radius: 10px;
+  background: #f1f8f1;
+  color: #1f4d22;
+  font-size: 13px;
+  line-height: 1.4;
+}

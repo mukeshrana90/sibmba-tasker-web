@@ -9,9 +9,11 @@ import {
   fmtExpiry,
   tomorrowYmd,
 } from "../utils/docExpiry";
-import { DOC_ACCEPT, keepAllowedFiles } from "../utils/uploadLimits";
+import { DOC_ACCEPT, pickFiles } from "../utils/uploadLimits";
+import LogisticsCameraButton from "./LogisticsCameraButton";
 import LogisticsDateInput from "./LogisticsDateInput";
-import LogisticsDocReplace, { DocWarning } from "./LogisticsDocReplace";
+import LogisticsDocReplace, { DocRenewalNote, DocWarning } from "./LogisticsDocReplace";
+import { LogisticsDocLink } from "./LogisticsDocViewer";
 import LogisticsLicenceCategory from "./LogisticsLicenceCategory";
 
 export function publicUrl(path) {
@@ -84,13 +86,14 @@ export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry
                 {existingHref && !entry?.file ? (
                   <>
                     {" · "}
-                    <a href={existingHref} target="_blank" rel="noreferrer">
+                    <LogisticsDocLink url={existingHref} name={entry?.name} title={d.label}>
                       View
-                    </a>
+                    </LogisticsDocLink>
                   </>
                 ) : null}
               </p>
               <DocWarning doc={entry} />
+              <DocRenewalNote doc={entry} urlOf={publicUrl} label={d.label} />
             </span>
             {entry?.url || entry?.file ? (
               <span className={`log-chip log-chip--${chip.tone}`} data-testid={isLicence ? "licence-expiry-chip" : undefined}>
@@ -122,6 +125,9 @@ export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry
                 </span>
                 <LogisticsDateInput
                   pickerOnly
+                  expiry
+                  // v2.7.82: locked while a renewal of this copy waits for the check
+                  disabled={Boolean(entry?.replacement && entry.replacement.status !== "rejected" && !entry?.file)}
                   value={entry?.expires || ""}
                   onChange={(e) => onExpiry?.(d.id, e.target.value)}
                   required={needsExpiry && attached}
@@ -152,14 +158,21 @@ export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry
                 type="file"
                 accept={DOC_ACCEPT}
                 hidden
-                onChange={(e) => {
-                  const [f] = keepAllowedFiles(e.target.files);
+                onChange={async (e) => {
+                  const [f] = await pickFiles(e);
                   if (f) onPick(d.id, f);
-                  e.target.value = "";
                 }}
               />
               {fileLabel ? "↻" : "+"}
             </label>
+            <LogisticsCameraButton
+              iconOnly
+              label={`Take a photo of the ${String(d.label || "document").toLowerCase()}`}
+              title={d.label}
+              fileName={`${d.id}.jpg`}
+              testId={`op-doc-camera-${d.id}`}
+              onCapture={(f) => onPick(d.id, f)}
+            />
           </li>
         );
       })}

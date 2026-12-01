@@ -9916,3 +9916,15 @@ html:root {
     width: auto;
   }
 }
+
+/* Client point 4 (30 Nov 2026): owner sign-up — the code page is the last step */
+.login-box-inner-wrap .otp-signup-step {
+  display: inline-block;
+  margin: 0 0 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e6f0ec;
+  color: #0f5c4c;
+  font-size: 0.8rem;
+  font-weight: 700;
+}

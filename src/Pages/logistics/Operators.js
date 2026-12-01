@@ -27,11 +27,12 @@ import LogisticsOperatorDocRows, { publicUrl } from "../../CommanComponents/Logi
 import LogisticsFacePhotoField from "../../CommanComponents/LogisticsFacePhotoField";
 import {
   REMINDER_HINT,
+  attachReplacements,
   licenceCategoryOf,
   operatorDocNeedsExpiry,
 } from "../../utils/docExpiry";
 import { LICENCE_CLASSES } from "../../utils/logisticsLicence";
-import { DOC_ACCEPT, keepAllowedFiles } from "../../utils/uploadLimits";
+import { DOC_ACCEPT, pickFiles } from "../../utils/uploadLimits";
 import LogisticsAddLock, { ADD_LOCKED_TITLE, useAddLocked } from "../../CommanComponents/LogisticsAddLock";
 import { useLogisticsConfig } from "../../CommanComponents/useLogisticsConfig";
 import { apiErrorMessage, isApiFailure } from "../../utils/ownerOperator";
@@ -264,7 +265,8 @@ export default function LogisticsOperators() {
     if (form.profile_preview) URL.revokeObjectURL(form.profile_preview);
     const docs = {};
     const extra_docs = [];
-    (op.logistics_documents || []).forEach((doc, idx) => {
+    // v2.7.82: current copies only — a waiting renewal shows under its copy (`replacement`)
+    attachReplacements(op.logistics_documents || []).forEach((doc, idx) => {
       const type = String(doc.type || "other");
       const id =
         type === "licence" || type === "medical" ? type : `other_${idx}_${type}`;
@@ -277,6 +279,8 @@ export default function LogisticsOperators() {
           : "",
         review: doc.review || null,
         warning: doc.warning || null,
+        _id: doc._id || null,
+        replacement: doc.replacement || null,
         ...(type === "licence" ? { licence_category: licenceCategoryOf(doc.licence_category, doc.expires) } : {}),
       };
       docs[id].orig_expires = docs[id].expires;
@@ -374,9 +378,8 @@ export default function LogisticsOperators() {
     }));
   };
 
-  const onAddExtraDoc = (e) => {
-    const [file] = keepAllowedFiles(e.target.files);
-    e.target.value = "";
+  const onAddExtraDoc = async (e) => {
+    const [file] = await pickFiles(e);
     if (!file) return;
     const id = `other_${Date.now()}`;
     setForm((f) => ({
@@ -542,6 +545,8 @@ export default function LogisticsOperators() {
           ([type, entry]) =>
             entry?.url &&
             !entry?.file &&
+            // v2.7.82: the date of a copy with a renewal waiting is locked
+            !(entry.replacement && entry.replacement.status !== "rejected") &&
             ((entry.expires || "") !== (entry.orig_expires || "") ||
               (type === "licence" && (entry.licence_category || "") !== (entry.orig_category || "")))
         )
@@ -644,21 +649,31 @@ export default function LogisticsOperators() {
       toast.error(apiErrorMessage(res?.payload, "Could not replace the document"));
       return false;
     }
-    toast.success("Document replaced — Simba Tasker will check it");
+    // v2.7.82: a renewal of a valid copy waits beside it — show what the server kept
+    const type = docId.startsWith("other_") ? "other" : docId;
+    const kept = attachReplacements(res?.payload?.data?.operator?.logistics_documents || []).find((d) => String(d.type) === type);
+    toast.success(
+      kept?.replacement
+        ? "Renewal uploaded — the current copy keeps counting until Simba Tasker checks the new one"
+        : "Document replaced — Simba Tasker will check it"
+    );
     setForm((f) => ({
       ...f,
       docs: {
         ...f.docs,
-        [docId]: {
-          ...(f.docs?.[docId] || {}),
-          name: file.name,
-          expires: expires || "",
-          orig_expires: expires || "",
-          ...(docId === "licence" ? { licence_category: licenceCategory || "ordinary", orig_category: licenceCategory || "ordinary" } : {}),
-          file: null,
-          review: { status: "pending" },
-          warning: null,
-        },
+        [docId]: kept?.replacement
+          ? { ...(f.docs?.[docId] || {}), file: null, replacement: kept.replacement }
+          : {
+              ...(f.docs?.[docId] || {}),
+              name: file.name,
+              expires: expires || "",
+              orig_expires: expires || "",
+              ...(docId === "licence" ? { licence_category: licenceCategory || "ordinary", orig_category: licenceCategory || "ordinary" } : {}),
+              file: null,
+              review: { status: "pending" },
+              warning: null,
+              replacement: null,
+            },
       },
     }));
     await load();

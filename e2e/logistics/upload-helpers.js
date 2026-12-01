@@ -167,6 +167,17 @@ async function upload(method, p, token, parts) {
 }
 
 /** Toast with this text appears (then closed so it can't satisfy the next check). */
+/** 30 Nov 2026: pickers are async now (photos are shrunk first) — wait for the count. */
+async function countSoon(locator, want, timeout = 10000) {
+  const end = Date.now() + timeout;
+  let n = await locator.count();
+  while (n !== want && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 200));
+    n = await locator.count();
+  }
+  return n;
+}
+
 async function toastHas(a, re) {
   const ok = await L.waitText(a, re, 8000);
   await a.page.locator(".Toastify__close-button").first().click().catch(() => {});
@@ -184,4 +195,4 @@ async function imagesLoaded(a, names) {
 
 const baseName = (url) => path.basename(String(url || "x")).replace(/\.jpg$/, "");
 
-module.exports = { MB, BACKEND, REAL, diskOf, thumbOf, isJpeg, makeFixtures, makeOwner, jpegToPdf, upload, toastHas, imagesLoaded, baseName };
+module.exports = { MB, BACKEND, REAL, diskOf, thumbOf, isJpeg, makeFixtures, makeOwner, jpegToPdf, upload, toastHas, countSoon, imagesLoaded, baseName };

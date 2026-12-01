@@ -34,8 +34,13 @@ import {
 import { Roles } from "../utils/Roles";
 import { EMAIL_PATTERN, checkEmailRemote, checkSignupAvailable } from "../utils/emailCheck";
 import LogisticsLicenceCategory from "../CommanComponents/LogisticsLicenceCategory";
-import { DOC_ACCEPT, keepAllowedFiles } from "../utils/uploadLimits";
+import { DOC_ACCEPT, pickFiles } from "../utils/uploadLimits";
+import LogisticsCameraButton from "../CommanComponents/LogisticsCameraButton";
+import InAppBrowserNotice from "../CommanComponents/InAppBrowserNotice";
+import { clearFormDraft, loadDraftFields, saveDraftFields, useDraftFiles } from "../utils/draftFiles";
 import LogisticsLocationField from "../CommanComponents/LogisticsLocationField";
+import LogisticsDateInput from "../CommanComponents/LogisticsDateInput";
+import { tomorrowYmd } from "../utils/docExpiry";
 import "./logistics/logistics.css";
 import LogisticsLaunchLine from "../CommanComponents/LogisticsLaunchLine";
 
@@ -78,6 +83,15 @@ const capitalizeWords = (v) => String(v || "").replace(/(^|[\s'-])(\p{L})/gu, (m
 const STEP1_FIELDS = ["full_name", "company_name", "email", "phone", "password", "confirmPassword"];
 const withoutFiles = (values) =>
   Object.fromEntries(Object.entries(values).filter(([k]) => !BUSINESS_DOC_NAMES.includes(k)));
+// 30 Nov 2026 (client, S23+ in WhatsApp): the phone can close the page while the
+// camera / gallery is open. The form is kept as you type (never the passwords)
+// and the picked documents in IndexedDB, so nothing is lost.
+const SIGNUP_DRAFT_SECRET = ["password", "confirmPassword"];
+const signupDraftKey = (role) => `signup-${Number(role) || 1}`;
+const draftableValues = (values) =>
+  Object.fromEntries(Object.entries(withoutFiles(values)).filter(([k]) => !SIGNUP_DRAFT_SECRET.includes(k)));
+const hasDraftContent = (draft) =>
+  Boolean(draft) && ["full_name", "company_name", "email", "phone"].some((k) => String(draft[k] || "").trim());
 
 const ROLE_COPY = {
   [Roles.LOGISTICS]: {
@@ -232,15 +246,21 @@ const SIGNUP_DEFAULT_VALUES = {
   business_base_coords: null,
 };
 
-function getSignupInitialValues() {
+function getSignupInitialValues(role) {
+  let base = SIGNUP_DEFAULT_VALUES;
   const savedData = localStorage.getItem("signupFormData");
-  if (!savedData) return SIGNUP_DEFAULT_VALUES;
-  try {
-    return { ...SIGNUP_DEFAULT_VALUES, ...JSON.parse(savedData) };
-  } catch {
-    localStorage.removeItem("signupFormData");
-    return SIGNUP_DEFAULT_VALUES;
+  if (savedData) {
+    try {
+      base = { ...SIGNUP_DEFAULT_VALUES, ...JSON.parse(savedData) };
+    } catch {
+      localStorage.removeItem("signupFormData");
+    }
   }
+  // Draft kept while typing (see SIGNUP_DRAFT_SECRET) wins — it is newer
+  const draft = loadDraftFields(signupDraftKey(role));
+  if (!draft) return base;
+  const { _step, ...fields } = draft;
+  return { ...base, ...fields };
 }
 
 export default function SignUp() {
@@ -262,8 +282,13 @@ export default function SignUp() {
   // 27 Nov 2026: the email / phone value the server says is already registered
   const [takenEmail, setTakenEmail] = useState("");
   const [takenPhone, setTakenPhone] = useState("");
-  const [ownerStep, setOwnerStep] = useState(1);
+  const [initialDraft] = useState(() => loadDraftFields(signupDraftKey(selectedRole)));
+  const [ownerStep, setOwnerStep] = useState(() =>
+    Number(selectedRole) === Roles.LOGISTICS && initialDraft?._step === 2 ? 2 : 1
+  );
+  const [draftRestored, setDraftRestored] = useState(() => hasDraftContent(initialDraft));
   const skipDocsRef = useRef(false);
+  const docDrafts = useDraftFiles(Number(selectedRole) === Roles.LOGISTICS ? signupDraftKey(Roles.LOGISTICS) : null);
 
   const roleCopy = ROLE_COPY[selectedRole] || ROLE_COPY[1];
   // doc 12 · 4.1: equipment owners give their real name and business name
@@ -271,7 +296,7 @@ export default function SignUp() {
   const returnUrl = resolvePostAuthPath(query.get("returnUrl"));
 
   const formik = useFormik({
-    initialValues: getSignupInitialValues(),
+    initialValues: getSignupInitialValues(selectedRole),
     validationSchema: Yup.object({
       full_name: isLogisticsSignup
         ? Yup.string().trim().max(80, "Keep it under 80 characters").required("Full name is required")
@@ -351,6 +376,26 @@ export default function SignUp() {
     },
   });
 
+  // Keep the form as it is typed (debounced) — survives the phone closing the page
+  useEffect(() => {
+    const t = setTimeout(() => {
+      saveDraftFields(signupDraftKey(selectedRole), { ...draftableValues(formik.values), _step: ownerStep });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [formik.values, ownerStep, selectedRole]);
+
+  // Documents picked before the page was closed come back
+  useEffect(() => {
+    if (!isLogisticsSignup) return;
+    docDrafts.restore((files) => {
+      Object.entries(files).forEach(([name, file]) => {
+        if (BUSINESS_DOC_NAMES.includes(name) && file) formik.setFieldValue(name, file, false);
+      });
+      setDraftRestored(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLogisticsSignup]);
+
   // Sign Up pressed on step 2 with a step-1 mistake → show step 1
   useEffect(() => {
     if (!isLogisticsSignup || ownerStep !== 2 || !formik.submitCount) return;
@@ -393,6 +438,7 @@ export default function SignUp() {
   const skipDocsStep = () => {
     skipDocsRef.current = true;
     BUSINESS_DOC_NAMES.forEach((n) => formik.setFieldValue(n, undefined, false));
+    docDrafts.clear();
     formik.setErrors({});
     formik.submitForm();
   };
@@ -524,6 +570,8 @@ export default function SignUp() {
         : await dispatch(CustomerActions.createCustomer(payload));
 
       if (response?.payload?.status_code === 200) {
+        clearFormDraft(signupDraftKey(selectedRole));
+        if (isLogisticsSignup) clearFormDraft(signupDraftKey(Roles.LOGISTICS));
         toast.success(response?.payload?.message || "Registration successful");
         setShowOtpModal(false);
         navigate(
@@ -676,6 +724,12 @@ export default function SignUp() {
               </div>
 
               <form onSubmit={formik.handleSubmit} noValidate>
+                {draftRestored ? (
+                  <div className="log-draft-restored" role="status" data-testid="signup-draft-restored">
+                    We kept what you had entered{isLogisticsSignup ? " and the documents you picked" : ""}. If your phone
+                    closed the page while you were choosing a photo, just carry on — please type your password again.
+                  </div>
+                ) : null}
                 {isLogisticsSignup ? (
                   <ol className="signup-steps" aria-label="Sign-up steps">
                     <li className={ownerStep === 1 ? "is-active" : "is-done"}>
@@ -694,6 +748,18 @@ export default function SignUp() {
                 ) : null}
 
                 <div className="signup-step" data-step="1" hidden={isLogisticsSignup && ownerStep !== 1}>
+                {isLogisticsSignup ? (
+                  // Client point 4 (30 Nov 2026): what to have ready, before the first field
+                  <div className="signup-need" data-testid="signup-what-you-need">
+                    <b>What you&apos;ll need (about 5 minutes)</b>
+                    <ul>
+                      <li>Your name, business name, email and a phone with WhatsApp (for the code)</li>
+                      <li>Owner ID — national ID, passport or driving licence</li>
+                      <li>Business registration certificate (companies only)</li>
+                      <li>Later, for each truck or machine: 2 photos and its road licence (ZINARA)</li>
+                    </ul>
+                  </div>
+                ) : null}
                 {isLogisticsSignup ? (
                   <div className="field-row">
                     <div className="field">
@@ -928,6 +994,7 @@ export default function SignUp() {
                       </button>
                     </div>
                     <LogisticsLaunchLine className="log-launch-line--left" />
+                    <InAppBrowserNotice />
                     <div className="field signup-base-field">
                       <label>
                         Business location <span className="signup-optional">(optional)</span>
@@ -970,10 +1037,13 @@ export default function SignUp() {
                       ) : null}
                     </div>
                     <p className="log-signup-docs__note">
-                      Simba Tasker checks these before approving your company. You can add equipment and operators once it&apos;s
-                      approved. PDF, JPG, PNG or Word. You can skip this step and upload them after sign-up.
+                      Simba Tasker checks these before approving your company. You can add your units and operators straight after
+                      sign-up — customers see them once your company is approved and their papers are verified. PDF, JPG, PNG or
+                      Word. You can skip this step and upload them after sign-up.
                     </p>
-                    {BUSINESS_DOCS.map((d) => {
+                    {/* 30 Nov 2026: only what approval needs (Company: registration + owner ID; Individual:
+                        owner ID). Optional ones are added later on Edit profile; one already picked still shows. */}
+                    {BUSINESS_DOCS.filter((d) => isDocRequired(d, formik.values) || formik.values[d.name]).map((d) => {
                       const file = formik.values[d.name];
                       const required = isDocRequired(d, formik.values);
                       const expiryRequired = isExpiryRequired(d, formik.values);
@@ -1007,14 +1077,14 @@ export default function SignUp() {
                               name={d.name}
                               accept={`${DOC_ACCEPT},.doc,.docx`}
                               hidden
-                              onChange={(e) => {
-                                const [f] = keepAllowedFiles(e.target.files);
+                              onChange={async (e) => {
+                                const [f] = await pickFiles(e);
                                 if (f) {
                                   skipDocsRef.current = false;
                                   formik.setFieldValue(d.name, f);
                                   formik.setFieldTouched(d.name, true, false);
+                                  docDrafts.keep(d.name, f);
                                 }
-                                e.target.value = "";
                               }}
                             />
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1023,6 +1093,19 @@ export default function SignUp() {
                             <span className="log-signup-doc__file">{file ? file.name : d.hint ? `Upload — ${d.hint}` : "Upload file"}</span>
                             {file ? <span className="log-signup-doc__change">Change</span> : null}
                           </label>
+                          <LogisticsCameraButton
+                            label={file ? "Retake with camera" : "Take photo"}
+                            title={d.label}
+                            fileName={`${d.name}.jpg`}
+                            testId={`signup-camera-${d.name}`}
+                            className="log-signup-doc__camera"
+                            onCapture={(f) => {
+                              skipDocsRef.current = false;
+                              formik.setFieldValue(d.name, f);
+                              formik.setFieldTouched(d.name, true, false);
+                              docDrafts.keep(d.name, f);
+                            }}
+                          />
                           {file && isLicenceId(d, formik.values) ? (
                             <LogisticsLicenceCategory
                               value={formik.values.owner_id_licence_category || "ordinary"}
@@ -1045,17 +1128,27 @@ export default function SignUp() {
                                   ? "Expiry date *"
                                   : "Expiry date (optional)"}
                               </span>
-                              <input
-                                type="date"
+                              {/* 30 Nov 2026 (client item E): our calendar (month / year choice, quick +1 year…),
+                                  not the phone's date wheel that opened on today */}
+                              <LogisticsDateInput
+                                pickerOnly
+                                expiry
                                 name={`${d.name}_expires`}
-                                min={new Date(Date.now() + 864e5).toISOString().slice(0, 10)}
+                                min={tomorrowYmd()}
                                 value={formik.values[`${d.name}_expires`] || ""}
-                                onChange={formik.handleChange}
+                                onChange={(e) => formik.setFieldValue(`${d.name}_expires`, e.target.value)}
                               />
                             </label>
                           ) : null}
                           {file && !required ? (
-                            <button type="button" className="log-signup-doc__remove" onClick={() => formik.setFieldValue(d.name, undefined)}>
+                            <button
+                              type="button"
+                              className="log-signup-doc__remove"
+                              onClick={() => {
+                                formik.setFieldValue(d.name, undefined);
+                                docDrafts.keep(d.name, null);
+                              }}
+                            >
                               Remove
                             </button>
                           ) : null}
@@ -1065,6 +1158,12 @@ export default function SignUp() {
                         </div>
                       );
                     })}
+                    {BUSINESS_DOCS.some((d) => !isDocRequired(d, formik.values) && !formik.values[d.name]) ? (
+                      <p className="log-signup-docs__note" data-testid="signup-optional-later">
+                        Optional documents (tax certificate, proof of address) can be added any time after sign-up in{" "}
+                        <b>Edit profile → Business documents</b>.
+                      </p>
+                    ) : null}
                     <button type="button" className="signup-step-back" onClick={() => setOwnerStep(1)}>
                       ← Back to account details
                     </button>

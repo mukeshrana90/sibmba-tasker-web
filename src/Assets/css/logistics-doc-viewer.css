@@ -1,0 +1,135 @@
+/* In-page document viewer (client item C, 30 Nov 2026) */
+.log-doc-viewer .modal-content {
+  border-radius: 14px;
+}
+.log-doc-viewer .modal-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 1.05rem;
+  min-width: 0;
+}
+.log-doc-viewer__name {
+  overflow: hidden;
+  color: #7a7166;
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-doc-viewer .modal-body {
+  min-height: 240px;
+  background: #f4f1ec;
+}
+.log-doc-viewer__pages {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.log-doc-viewer__page {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 900px;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+}
+.log-doc-viewer__count {
+  margin: 10px 0 0;
+  color: #6b6358;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.log-doc-viewer__image {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  overflow: auto;
+  touch-action: pinch-zoom pan-x pan-y;
+}
+.log-doc-viewer__image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+}
+.log-doc-viewer__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 0;
+  color: #6b6358;
+  font-size: 0.9rem;
+}
+.log-doc-viewer__spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #d8d0c3;
+  border-top-color: #0f5c4a;
+  border-radius: 50%;
+  animation: log-doc-viewer-spin 0.8s linear infinite;
+}
+.log-doc-viewer__image .log-doc-viewer__spinner {
+  position: absolute;
+}
+@keyframes log-doc-viewer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.log-doc-viewer__fallback {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  padding: 32px 12px;
+  color: #3a332b;
+  text-align: center;
+}
+.log-doc-viewer__fallback p {
+  max-width: 420px;
+  margin: 0;
+}
+.log-doc-viewer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  width: 100%;
+}
+/* Replacement waiting under a document (client item D) */
+.log-doc-renewal {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px dashed #c9bfae;
+  border-radius: 10px;
+  background: #faf7f2;
+  color: #3a332b;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.log-doc-renewal--rejected {
+  border-color: #e2b4ac;
+  background: #fdf3f1;
+}
+.log-doc-renewal__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+.log-doc-renewal a {
+  font-weight: 600;
+}
+/* Above the sticky app bar (header.appnav z-index 1100). style.css forces
+   .modal.show / .modal-backdrop.show to 1055 / 1050 !important, so this needs !important too. */
+.modal.show.log-doc-viewer-modal {
+  z-index: 1210 !important;
+}
+.modal-backdrop.show.log-doc-viewer-backdrop {
+  z-index: 1200 !important;
+}

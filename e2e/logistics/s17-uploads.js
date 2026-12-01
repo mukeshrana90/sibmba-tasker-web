@@ -7,7 +7,7 @@ const L = require("./lib");
 const fs = require("fs");
 const path = require("path");
 
-const { MB, REAL, diskOf, thumbOf, isJpeg, makeFixtures, makeOwner, upload, toastHas, imagesLoaded } = require("./upload-helpers");
+const { MB, REAL, diskOf, thumbOf, isJpeg, makeFixtures, makeOwner, upload, toastHas, countSoon, imagesLoaded } = require("./upload-helpers");
 const DOCS = require("./docs");
 
 (async () => {
@@ -113,7 +113,7 @@ const DOCS = require("./docs");
     L.check(await toastHas(o, /larger than 10 MB/), "edit: oversized photo → toast");
     const before = await o.page.locator(".log-photo-slot--filled").count();
     await editInput.setInputFiles(F.heic2);
-    L.check((await o.page.locator(".log-photo-slot--filled").count()) === before + 1, "edit: HEIC added");
+    L.check((await countSoon(o.page.locator(".log-photo-slot--filled"), before + 1)) === before + 1, "edit: HEIC added");
     const patchResp = o.page.waitForResponse((r) => r.url().includes(`/logistics/asset/${asset._id}`) && r.request().method() === "PATCH", { timeout: 30000 });
     await o.page.getByRole("button", { name: "Save changes" }).click();
     const patched = await (await patchResp).json().catch(() => ({}));

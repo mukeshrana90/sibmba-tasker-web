@@ -33,6 +33,11 @@ const { OID } = F;
     L.docFile("licence", { holder, face: DOCS.face(face), kind: "vehicle", ...(months ? { expires: DOCS.addMonths(months) } : {}) });
   const licDoc = async (userId) =>
     ((await d.collection("users").findOne({ _id: OID(userId) }))?.logistics_documents || []).find((x) => x.type === "licence");
+  // v2.7.82 (client item D): a change to a Verified copy waits beside it as a renewal (`replaces`)
+  const licCopies = async (userId) => {
+    const all = ((await d.collection("users").findOne({ _id: OID(userId) }))?.logistics_documents || []).filter((x) => x.type === "licence");
+    return { current: all.find((x) => !x.replaces), renewal: all.find((x) => x.replaces), count: all.length };
+  };
   const future = (m) => new Date(Date.now() + m * 30 * 864e5).toISOString().slice(0, 10);
   const past = new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10);
 
@@ -167,18 +172,33 @@ const { OID } = F;
     r = await patch({ type: "licence", licence_category: "commercial", expires: "" });
     L.check(r?.success === false && r?.data?.code === "DOC_EXPIRY_REQUIRED", "edit: switch to commercial without a date → refused", r?.message);
     r = await patch({ type: "licence", licence_category: "commercial", expires: future(4) });
-    lic = await licDoc(op3._id);
-    L.check(r?.success !== false && lic?.licence_category === "commercial" && lic?.expires && lic?.review?.status === "pending", "edit: commercial + retest date saved, back to Pending check", lic && { c: lic.licence_category, s: lic.review?.status });
+    let lc = await licCopies(op3._id);
+    L.check(
+      r?.success !== false &&
+        lc.renewal?.licence_category === "commercial" && lc.renewal?.expires && lc.renewal?.review?.status === "pending" &&
+        lc.current?.licence_category === "ordinary" && lc.current?.review?.status === "verified",
+      "edit: commercial + retest date waits for the check; the verified ordinary licence keeps counting",
+      { cur: lc.current && [lc.current.licence_category, lc.current.review?.status], ren: lc.renewal && [lc.renewal.licence_category, lc.renewal.review?.status] }
+    );
     r = await patch({ type: "licence", licence_category: "ordinary", expires: future(4) });
-    lic = await licDoc(op3._id);
-    L.check(r?.success !== false && lic?.licence_category === "ordinary" && !lic?.expires, "edit: back to ordinary removes the date", lic && { c: lic.licence_category, e: lic.expires });
+    lc = await licCopies(op3._id);
+    L.check(r?.success !== false && lc.count === 1 && lc.current?.licence_category === "ordinary" && !lc.current?.expires, "edit: back to ordinary cancels the waiting change (no date)", { n: lc.count, c: lc.current?.licence_category, e: lc.current?.expires });
 
     L.sec("43 A4. Owner's own licence (POST /owner-operator/enable)");
     r = await L.apiForm("POST", "/logistics/owner-operator/enable", { token: owner.token, body: { doc_licence_category: "ordinary" }, files: [["doc_licence", await licFile(pOwner.name, 3)]] });
-    lic = await licDoc(owner._id);
-    L.check(r?.success !== false && lic?.licence_category === "ordinary" && !lic?.expires, "owner's ordinary licence saved without a date", r?.message || lic);
-    me = await L.api("GET", "/logistics/me", { token: owner.token });
-    L.check(me?.data?.owner_operator?.licence?.licence_category === "ordinary", "/me owner_operator.licence.licence_category", me?.data?.owner_operator?.licence);
+    {
+      const oc = await licCopies(owner._id);
+      // The owner already had a verified licence: the new ordinary one waits beside it
+      const neu = oc.renewal || oc.current;
+      L.check(r?.success !== false && neu?.licence_category === "ordinary" && !neu?.expires, "owner's ordinary licence saved without a date", r?.message || neu);
+      me = await L.api("GET", "/logistics/me", { token: owner.token });
+      const shown = me?.data?.owner_operator?.licence;
+      L.check(
+        oc.renewal ? shown?.status === "verified" : shown?.licence_category === "ordinary",
+        oc.renewal ? "/me: the verified licence keeps the owner operating while the new one waits" : "/me owner_operator.licence.licence_category",
+        shown
+      );
+    }
     r = await L.apiForm("POST", "/logistics/owner-operator/enable", { token: owner.token, body: { doc_licence_category: "commercial" }, files: [["doc_licence", await licFile(pOwner.name, 3)]] });
     L.check(r?.success === false && /retest/.test(r?.message || ""), "owner's commercial licence without a date → refused", r?.message);
 

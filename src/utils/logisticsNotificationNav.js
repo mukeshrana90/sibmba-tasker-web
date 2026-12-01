@@ -31,6 +31,16 @@ export function logisticsNotificationDocPath(notification) {
   const docType = get("doc_type");
   const q = docType ? `doc=${encodeURIComponent(docType)}` : "";
   const isOperator = Boolean(localStorage.getItem("owner_id"));
+  // Client point 4 (30 Nov 2026): company approved / not approved → the owner's documents
+  // page; "You can go live" / unit not ready → the unit (operators: their dashboard)
+  if (type === "logistics_account_approval") {
+    return isOperator ? "/logistics/driver" : "/logistics/owner/verification";
+  }
+  if (type === "logistics_unit_ready" || type === "logistics_unit_not_ready") {
+    const unit = idOf(get("asset_id"));
+    if (isOperator) return "/logistics/driver";
+    return unit ? `/logistics/owner/fleet/${unit}` : "/logistics/owner/fleet";
+  }
   if (get("business_doc") || meta.subject === "business") {
     return isOperator ? null : `/logistics/owner/verification${q ? `?${q}` : ""}`;
   }

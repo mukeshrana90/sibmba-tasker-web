@@ -43,6 +43,34 @@ const DateField = forwardRef(function DateField({ className, onIconClick, ...pro
   );
 });
 
+/** Phones / tablets: the calendar opens as a centred window with bigger days. */
+function isCoarsePointer() {
+  try {
+    return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Date `months` months after today (same day, clamped to the month's last day). */
+function monthsFromToday(months) {
+  const t = new Date();
+  t.setHours(0, 0, 0, 0);
+  const d = new Date(t.getFullYear(), t.getMonth() + months, 1);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(t.getDate(), last));
+  return d;
+}
+
+// Expiry shortcuts (30 Nov 2026, client item E): documents usually run 6 months to 5 years
+const EXPIRY_QUICK = [
+  { label: "+6 months", months: 6 },
+  { label: "+1 year", months: 12 },
+  { label: "+2 years", months: 24 },
+  { label: "+3 years", months: 36 },
+  { label: "+5 years", months: 60 },
+];
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /**
@@ -52,14 +80,15 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
  * the very bottom, so later years needed scrolling). This one opens with the
  * selected year centred, so earlier and later years are both one glance away.
  */
-function CalendarHeader({ date, changeYear, changeMonth, decreaseMonth, increaseMonth, prevMonthButtonDisabled, nextMonthButtonDisabled, minDate, maxDate }) {
+function CalendarHeader({ date, changeYear, changeMonth, decreaseMonth, increaseMonth, prevMonthButtonDisabled, nextMonthButtonDisabled, minDate, maxDate, expiry = false }) {
   const [yearsOpen, setYearsOpen] = useState(false);
   const wrapRef = useRef(null);
   const listRef = useRef(null);
   const year = date.getFullYear();
   const month = date.getMonth();
   const minYear = minDate ? minDate.getFullYear() : 1900;
-  const maxYear = maxDate ? maxDate.getFullYear() : 2100;
+  // Expiry dates: this year to 30 years ahead keeps the year grid short
+  const maxYear = maxDate ? maxDate.getFullYear() : expiry ? new Date().getFullYear() + 30 : 2100;
   const years = [];
   for (let y = minYear; y <= maxYear; y++) years.push(y);
 
@@ -189,6 +218,8 @@ export default function LogisticsDateInput({
   clearable = true,
   // Pick from the calendar only (no typing) — document expiry dates
   pickerOnly = false,
+  // 30 Nov 2026 (client item E): document expiry — quick "+1 year"… choices, short year grid
+  expiry = false,
 }) {
   const pickerRef = useRef(null);
   const minDate = parseYmd(min);
@@ -204,6 +235,13 @@ export default function LogisticsDateInput({
     const target = { value: v, name, id, type: "date" };
     onChange?.({ target, currentTarget: target });
   };
+
+  const quick = expiry
+    ? EXPIRY_QUICK.map((q) => ({ ...q, date: monthsFromToday(q.months) })).filter(
+        (q) => (!minDate || q.date >= minDate) && (!maxDate || q.date <= maxDate)
+      )
+    : [];
+  const coarse = isCoarsePointer();
 
   return (
     <DatePicker
@@ -232,7 +270,9 @@ export default function LogisticsDateInput({
       onChangeRaw={pickerOnly ? (e) => e?.preventDefault?.() : undefined}
       isClearable={clearable && !required && !disabled && Boolean(value)}
       clearButtonClassName="log-dp-clear"
-      renderCustomHeader={(p) => <CalendarHeader {...p} minDate={minDate} maxDate={maxDate} />}
+      renderCustomHeader={(p) => <CalendarHeader {...p} minDate={minDate} maxDate={maxDate} expiry={expiry} />}
+      // Phones: centred window over the page with bigger day cells
+      withPortal={coarse}
       customInput={
         <DateField
           style={style}
@@ -242,6 +282,29 @@ export default function LogisticsDateInput({
           onIconClick={() => pickerRef.current?.setOpen(true)}
         />
       }
-    />
+    >
+      {quick.length ? (
+        <div className="log-dp-quick" data-testid="date-quick">
+          <span className="log-dp-quick__label">Quick pick</span>
+          <div className="log-dp-quick__chips">
+            {quick.map((q) => (
+              <button
+                key={q.months}
+                type="button"
+                className="log-dp-quick__chip"
+                data-months={q.months}
+                onClick={() => {
+                  emit(q.date);
+                  pickerRef.current?.setOpen(false);
+                }}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+          <span className="log-dp-quick__hint">Or tap the month or year above to jump straight there.</span>
+        </div>
+      ) : null}
+    </DatePicker>
   );
 }

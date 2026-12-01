@@ -46,6 +46,24 @@ export default function OtpVarification() {
   const otpType = query.get("otpType") || "1"; // Default to 1 (email) if not provided
   const queryRole = Number(query.get("role"));
   const [otp, setOtp] = useState("");
+  // Client point 4 (30 Nov 2026): say where the code went (WhatsApp or email), masked
+  const sentTo = (() => {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem("signupFormData") || "{}") || {};
+    } catch {
+      saved = {};
+    }
+    if (Number(otpType) === 3) {
+      const digits = String(saved.phone || "").replace(/\D/g, "");
+      return digits.length >= 4
+        ? `your WhatsApp ${saved.country_code || ""} •••• ${digits.slice(-4)}`.replace(/\s+/g, " ")
+        : "your WhatsApp number";
+    }
+    const email = String(saved.email || "");
+    const at = email.indexOf("@");
+    return at > 1 ? `your email ${email[0]}•••${email.slice(at)}` : "your registered email";
+  })();
   const [timer, setTimer] = useState(30);
   const [verifyOtpLoading, setVerifyOtpLoading] = useState(false);
   const [resendOtploading, setResendOtploading] = useState(false);
@@ -263,9 +281,14 @@ export default function OtpVarification() {
                   <div className="login-logo cursor-pointer" onClick={() => navigate("/")}>
                     <img src={require("../Assets/Images/dark-logo.png")} alt="Simba Tasker" />
                   </div>
+                  {queryRole === Roles.LOGISTICS ? (
+                    <p className="otp-signup-step" data-testid="otp-signup-step">
+                      Last step of sign-up: verify your account
+                    </p>
+                  ) : null}
                   <h2>OTP</h2>
-                  <p className="mb-0">
-                    We’ve sent an OTP to your registered email.
+                  <p className="mb-0" data-testid="otp-sent-to">
+                    We’ve sent a 4-digit code to {sentTo}.
                     <br />
                     Enter it below to continue.
                   </p>

@@ -62,7 +62,17 @@ export function useOwnerOnUnit(asset) {
  * After the first upload either file can be replaced alone, and it goes back
  * to Pending check.
  */
-export function OwnerOperatorSetup({ onSaved }) {
+/**
+ * 30 Nov 2026: the to-do list without repeats — "Upload your face photo." (FACE_PHOTO_MISSING)
+ * says the same as "Add your face photo to operate your own units." (NOT_ENABLED).
+ */
+function setupItems(op) {
+  const blocks = op?.blocks || [];
+  const enabling = blocks.some((b) => b.code === "NOT_ENABLED");
+  return enabling ? blocks.filter((b) => b.code !== "FACE_PHOTO_MISSING") : blocks;
+}
+
+export function OwnerOperatorSetup({ onSaved, compact = false }) {
   const dispatch = useDispatch();
   const op = useOwnerOperator();
   const [licence, setLicence] = useState(null);
@@ -137,11 +147,17 @@ export function OwnerOperatorSetup({ onSaved }) {
 
   return (
     <div className="log-owner-op-setup" data-testid="owner-operator-setup">
-      {op?.blocks?.length ? <p className="log-hint log-owner-op-setup__status">{ownerOperatorStatusText(op)}</p> : null}
       {op?.blocks?.length ? (
+        <p className="log-hint log-owner-op-setup__status">
+          {compact && /Still to do:$/.test(ownerOperatorStatusText(op)) ? "Still to do:" : ownerOperatorStatusText(op)}
+        </p>
+      ) : null}
+      {setupItems(op).length ? (
         <ul className="log-owner-op-setup__blocks" data-testid="owner-operator-blocks">
-          {op.blocks.map((b) => (
-            <li key={b.code || b.message}>{b.message}</li>
+          {setupItems(op).map((b) => (
+            <li key={b.code || b.message} data-code={b.code || undefined}>
+              {b.message}
+            </li>
           ))}
         </ul>
       ) : null}
@@ -275,16 +291,24 @@ export function WhoOperatesField({ value, onChange, simple = false }) {
         ) : null}
       </div>
       {self ? (
-        op?.can_operate ? (
-          <p className="log-hint" data-testid="owner-operator-ready">Your face photo, owner ID and licence are verified. You can go live on this unit once it is saved.</p>
-        ) : (
-          <>
-            <p className="log-hint">
-              Do this once. Simba Tasker checks your face photo, owner ID and driving / plant licence before you can go live.
+        // 30 Nov 2026: part of the "I operate it myself" choice — one panel under it, like
+        // the invite form under "Invite a new operator"
+        <div className={`log-who-operates__panel${op?.can_operate ? " is-ready" : ""}`} data-testid="operated-by-self-panel">
+          {op?.can_operate ? (
+            <p className="log-who-operates__ready" data-testid="owner-operator-ready">
+              <span aria-hidden="true">✓</span> Your face photo, owner ID and licence are verified. You can go live on this
+              unit once it is saved.
             </p>
-            <OwnerOperatorSetup />
-          </>
-        )
+          ) : (
+            <>
+              <div className="log-who-operates__panel-head">
+                <b>Set up once to operate it yourself</b>
+                <small>Simba Tasker checks your face photo, owner ID and driving / plant licence before you can go live.</small>
+              </div>
+              <OwnerOperatorSetup compact />
+            </>
+          )}
+        </div>
       ) : null}
       {allOptions ? null : (
         <button

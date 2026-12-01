@@ -24,9 +24,15 @@ const { OID } = F;
   await F.resetPeople([0, 1, 2].map((i) => mkOwnerP(i, ["a", "b", "c"][i]).email));
 
   const customer = await L.makeCustomer(`s29-${RUN}`);
+  // The search returns at most 50 per page — look through every page (a busy test DB has more)
   const inSearch = async (kind, id) => {
-    const r = await L.api("GET", `/logistics/assets/search?kind=${kind}&limit=300`, { token: customer.token });
-    return (r?.data?.data || []).some((x) => String(x.asset_id || x._id) === String(id));
+    for (let page = 1; page <= 20; page++) {
+      const r = await L.api("GET", `/logistics/assets/search?kind=${kind}&limit=50&page=${page}`, { token: customer.token });
+      const rows = r?.data?.data || [];
+      if (rows.some((x) => String(x.asset_id || x._id) === String(id))) return true;
+      if (rows.length < 50) return false;
+    }
+    return false;
   };
   const custView = async (id) => (await L.api("GET", `/logistics/asset/${id}`, { token: customer.token }))?.data?.asset?.availability;
   const ownerView = async (token, id) => (await L.api("GET", `/logistics/asset/${id}`, { token }))?.data;
