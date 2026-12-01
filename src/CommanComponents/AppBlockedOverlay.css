@@ -1,0 +1,92 @@
+/* Doc 17 — full-screen APP_BLOCKED overlay (maintenance / update required). Above every modal and toast. */
+.app-blocked {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f7f3ec;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-blocked__card {
+  width: 100%;
+  max-width: 440px;
+  background: #fff;
+  border-radius: 18px;
+  padding: 36px 28px 30px;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(31, 27, 22, 0.12);
+}
+
+.app-blocked__icon {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.app-blocked__icon.is-maintenance {
+  background: #fff3dc;
+  color: #a86400;
+}
+.app-blocked__icon.is-update {
+  background: #e3f1ed;
+  color: #0f5c4c;
+}
+
+.app-blocked__title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1f1b16;
+  margin: 0 0 10px;
+}
+
+.app-blocked__message {
+  font-size: 1rem;
+  line-height: 1.55;
+  color: #4a443d;
+  margin: 0 0 14px;
+  white-space: pre-line;
+}
+
+.app-blocked__until {
+  font-size: 0.95rem;
+  color: #4a443d;
+  margin: 0 0 18px;
+}
+
+.app-blocked__btn {
+  display: inline-block;
+  min-width: 180px;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 24px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+  background: #0f5c4c;
+  cursor: pointer;
+}
+.app-blocked__btn:hover:not(:disabled) {
+  background: #0b4a3d;
+}
+.app-blocked__btn:focus-visible {
+  outline: 3px solid #f2b705;
+  outline-offset: 2px;
+}
+.app-blocked__btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.app-blocked__hint {
+  margin: 14px 0 0;
+  font-size: 0.85rem;
+  color: #7a7268;
+}

@@ -1,6 +1,7 @@
 import axios from "axios";
 import { toast } from "react-toastify";
 import { prepareFormData } from "../utils/shrinkImage";
+import { VERSION_HEADERS, appBlockedFrom, emitAppBlocked } from "../utils/appBlock";
 
 const Api = axios.create({
   baseURL: process.env.REACT_APP_API_BASE_URL,
@@ -66,6 +67,11 @@ const networkFailureMessage = (error) => {
 
 Api.interceptors.request.use(
   async (config) => {
+    // Doc 17: marks this as the new web app (before the skipAuth return so every call has it)
+    config.headers = config.headers || {};
+    Object.entries(VERSION_HEADERS).forEach(([k, v]) => {
+      config.headers[k] = v;
+    });
     // Smaller photos + files read up front (see utils/shrinkImage.js)
     if (typeof FormData !== "undefined" && config.data instanceof FormData) {
       config.data = await prepareFormData(config.data);
@@ -94,6 +100,12 @@ Api.interceptors.request.use(
 
 Api.interceptors.response.use(
   (response) => {
+    // Doc 17: maintenance / update required -> full-screen overlay that can't be closed
+    const blocked = appBlockedFrom(response?.data);
+    if (blocked) {
+      emitAppBlocked(blocked);
+      return response;
+    }
     if (isAccountGonePayload(response?.data)) {
       if (!response?.config?.skipAuthRedirect) {
         redirectToLoginOnAuthFailure(ACCOUNT_GONE_MESSAGE);
@@ -110,7 +122,10 @@ Api.interceptors.response.use(
   },
   (error) => {
     console.log(error, "error");
-    if (isAccountGonePayload(error?.response?.data)) {
+    const blocked = appBlockedFrom(error?.response?.data);
+    if (blocked) {
+      emitAppBlocked(blocked);
+    } else if (isAccountGonePayload(error?.response?.data)) {
       if (!error?.config?.skipAuthRedirect) {
         redirectToLoginOnAuthFailure(ACCOUNT_GONE_MESSAGE);
       }

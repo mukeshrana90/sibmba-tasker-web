@@ -8,9 +8,79 @@
     "s50-380tx421mm": {
       "kind": "customer",
       "i": 1
+    },
+    "vc-cust-kofyr": {
+      "kind": "customer",
+      "i": 2
+    },
+    "vc-prov-kofyr": {
+      "kind": "provider",
+      "i": 0
+    },
+    "vc-corp-kofyr": {
+      "kind": "corporate",
+      "i": 0
+    },
+    "vc-owner-kofyr": {
+      "kind": "customer",
+      "i": 3
+    },
+    "vc-mail-old-kofyr": {
+      "kind": "customer",
+      "i": 4
+    },
+    "vc-mail-cur-kofyr": {
+      "kind": "customer",
+      "i": 5
+    },
+    "vc-mail-unv-kofyr": {
+      "kind": "customer",
+      "i": 6
+    },
+    "vc-mail-sus-kofyr": {
+      "kind": "customer",
+      "i": 7
+    },
+    "vc-cust-kp2ih": {
+      "kind": "customer",
+      "i": 8
+    },
+    "vc-prov-kp2ih": {
+      "kind": "provider",
+      "i": 1
+    },
+    "vc-corp-kp2ih": {
+      "kind": "corporate",
+      "i": 1
+    },
+    "vc-owner-kp2ih": {
+      "kind": "customer",
+      "i": 9
+    },
+    "vc-mail-old-kp2ih": {
+      "kind": "customer",
+      "i": 10
+    },
+    "vc-mail-cur-kp2ih": {
+      "kind": "customer",
+      "i": 11
+    },
+    "vc-mail-unv-kp2ih": {
+      "kind": "customer",
+      "i": 12
+    },
+    "vc-mail-sus-kp2ih": {
+      "kind": "customer",
+      "i": 13
+    },
+    "s38-cust-380tx4": {
+      "kind": "customer",
+      "i": 14
     }
   },
   "next": {
-    "customer": 2
+    "customer": 15,
+    "provider": 2,
+    "corporate": 2
   }
 }

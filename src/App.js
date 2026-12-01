@@ -6,6 +6,7 @@ import { io } from "socket.io-client";
 import { onForegroundMessage } from "./utils/fireBaseConfig";
 import { getSocketBaseUrl } from "./utils/socketBaseUrl";
 import { CHAT_REFRESH_EVENT } from "./context/ChatProvider";
+import AppBlockedOverlay from "./CommanComponents/AppBlockedOverlay";
 
 function App() {
   const ToastifyNotification = ({ title, body }) => (
@@ -158,6 +159,8 @@ function App() {
         pauseOnHover
       />
       <RoutesPage />
+      {/* Doc 17: maintenance / update required — covers everything, can't be closed */}
+      <AppBlockedOverlay />
     </div>
   );
 }
