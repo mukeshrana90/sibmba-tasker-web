@@ -213,7 +213,7 @@ const code = (r) => r?.data?.code;
     const fleetRow = (fleetRows?.assets || fleetRows?.data || fleetRows || []).find?.((x) => x._id === T1._id);
     L.check(fleetRow?.occupancy?.by === "owner" && fleetRow?.owner_operating === true, "fleet row: occupancy + owner_operating", fleetRow?.occupancy);
     const listed = async (id) => {
-      const s = await L.api("GET", "/logistics/assets/search?kind=vehicle&limit=200", { token: customer.token });
+      const s = await L.searchAll("/logistics/assets/search?kind=vehicle&limit=200", { token: customer.token });
       return (s?.data?.data || []).some((x) => String(x.asset_id || x._id) === String(id));
     };
     L.check(await listed(T1._id), "customers can find the unit the owner is live on");
@@ -532,7 +532,7 @@ const code = (r) => r?.data?.code;
       L.check(r?.success !== false, "owner goes live on his equipment (no equipment exemption)", r?.message);
       const eqRow = await unitDoc(eq._id);
       L.check(eqRow.owner_operating === true, "equipment owner_operating", eqRow.owner_operating);
-      const search = await L.api("GET", "/logistics/assets/search?kind=equipment&limit=200", { token: customer.token });
+      const search = await L.searchAll("/logistics/assets/search?kind=equipment&limit=200", { token: customer.token });
       L.check((search?.data?.data || []).some((x) => String(x.asset_id || x._id) === eq._id), "customers find it", search?.message);
       await L.goto(c, `/logistics/asset/${eq._id}`);
       await c.page.waitForTimeout(1500);

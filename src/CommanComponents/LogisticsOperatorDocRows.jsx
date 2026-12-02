@@ -173,6 +173,8 @@ export default function LogisticsOperatorDocRows({ items, docs, onPick, onExpiry
               testId={`op-doc-camera-${d.id}`}
               onCapture={(f) => onPick(d.id, f)}
             />
+            {/* 2 Dec 2026: e.g. a renewal waiting for Simba's check, shown inside the same box */}
+            {entry?.footer ? <div className="log-doc-row__footer">{entry.footer}</div> : null}
           </li>
         );
       })}

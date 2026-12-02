@@ -107,7 +107,13 @@ const { OID } = F;
     const bizAudit = await L.api("GET", `/admin/logistics/doc-audit?subject=business&id=${demo._id}`, { token: adminTok });
     const rowsB = bizAudit?.data?.rows || bizAudit?.data?.data || [];
     // Approval decides the documents still waiting, each with its own row; the others already have theirs
-    L.check(rowsB.some((r) => r.doc_type === "tax" && r.source === "company_approval" && r.decision === "verified"), "approval wrote an audit row for the document still waiting (tax)", rowsB.map((r) => [r.doc_type, r.source, r.decision]));
+    // 30 Nov 2026: sign-up shows only the required papers (tax is on Edit profile), so a tax row
+    // exists only if one was uploaded; approval never re-decides papers that already have a decision
+    if ((u.logistics_business_documents || []).some((x) => x.type === "tax")) {
+      L.check(rowsB.some((r) => r.doc_type === "tax" && r.source === "company_approval" && r.decision === "verified"), "approval wrote an audit row for the document still waiting (tax)", rowsB.map((r) => [r.doc_type, r.source, r.decision]));
+    } else {
+      L.check(!rowsB.some((r) => r.source === "company_approval" && ["owner_id", "business_registration"].includes(r.doc_type)), "approval adds no second row for papers already decided", rowsB.map((r) => [r.doc_type, r.source, r.decision]));
+    }
     L.check(u.logistics_business_documents.every((x) => rowsB.some((r) => r.doc_type === x.type)), "every business document has its history", rowsB.map((r) => r.doc_type));
     L.check(rowsB.some((r) => r.doc_type === "owner_id" && r.decision === "rejected" && r.reason_code === "unreadable" && r.source === "admin"), "audit keeps the earlier rejection");
     await L.goto(o1, "/logistics/owner", null);
@@ -332,12 +338,14 @@ const { OID } = F;
     await L.apiForm("PATCH", `/logistics/sub-user/${op._id}`, { token: owner.token, body: { document_types: ["medical"], document_expires: [future], document_names: ["medical.pdf"] }, files: [["documents", await L.docFile("medical", { holder: op.name, expires: DOCS.addMonths(12) })]] });
     opU = await user(op._id);
     await review({ subject: "operator", id: op._id, doc_id: String(docOf(opU, "medical")._id), status: "rejected", reason_code: "unreadable" });
+    // 24 Nov 2026 (unit papers gate): the truck's ZINARA must be verified before anyone goes live on it
+    await L.verifyDocs("asset", T._id, { only: ["rego"] });
     r = await F.goLive(op, T._id);
     L.check(r?.success !== false, "rejected optional medical doesn't stop the operator", r);
 
     L.sec("21i. Optional vs compulsory: only ZINARA blocks a truck");
     const listed = async () => {
-      const s = await L.api("GET", "/logistics/assets/search?kind=vehicle&limit=300", { token: customer.token });
+      const s = await L.searchAll("/logistics/assets/search?kind=vehicle&limit=300", { token: customer.token });
       return (s?.data?.data || []).some((x) => String(x.asset_id || x._id) === T._id);
     };
     await L.verifyDocs("asset", T._id, { only: ["rego", "roadworthy"] });
@@ -378,9 +386,13 @@ const { OID } = F;
       await adminRev(t.photos[0], "rejected");
       await adminRev(t.photos[1], "rejected");
       L.check(!(await listed()), "every photo rejected: truck hidden");
+      // 2 Dec 2026: rejecting the last photo takes the operator offline at once
+      L.check((await user(op._id))?.logistics_availability?.state === "offline", "…and the operator live on it went offline straight away");
       own = (await L.api("GET", `/logistics/asset/${T._id}`, { token: owner.token }))?.data;
       L.check(own?.document_compliance?.block?.code === "PHOTOS_REJECTED", "block PHOTOS_REJECTED tells the owner why", own?.document_compliance?.block);
       await adminRev(t.photos[0], "verified");
+      r = await F.goLive(op, T._id);
+      L.check(r?.success !== false, "one photo fine again: operator can go live", r?.message);
       L.check(await listed(), "one photo fine again: listed");
     }
     await F.goOffline(op);
@@ -402,10 +414,9 @@ const { OID } = F;
     await op2.waitForTimeout(3000);
     await op2.locator(".simba-book-loc-modal .btn-primary").click();
     await op2.waitForTimeout(400);
-    const rwRow = L.docRow(op2, "Roadworthy").first();
-    L.check(!/\*/.test(await rwRow.locator(".log-doc-row__body > b").innerText()), "Roadworthy title isn't marked * (optional)");
+    // 24 Nov 2026 (B36): the Add form asks only for the ZINARA; optional papers go on the truck's page
+    L.check((await L.docRow(op2, "Roadworthy").count()) === 0, "Add form: no Roadworthy row (optional, added later)");
     const rgRow = L.docRow(op2, "Road licence").first();
-    L.check(!/expiry date\s*\*/i.test(await L.docRow(op2, "Insurance").first().innerText()), "no expiry * until a file is attached");
     await rgRow.locator('input[type="file"]').setInputFiles(await L.docFile("rego", docInfo));
     await op2.waitForTimeout(300);
     L.check(/expiry date\s*\*/i.test(await rgRow.innerText()), "expiry * appears once a file is attached");
@@ -419,7 +430,7 @@ const { OID } = F;
     await L.verifyDocs("asset", noRw._id, { roadworthy: false });
     await L.api("POST", `/logistics/asset/${noRw._id}/assign`, { token: owner.token, body: { sub_user_id: op._id } });
     r = await F.goLive(op, String(noRw._id));
-    const s2 = await L.api("GET", "/logistics/assets/search?kind=vehicle&limit=300", { token: customer.token });
+    const s2 = await L.searchAll("/logistics/assets/search?kind=vehicle&limit=300", { token: customer.token });
     L.check((s2?.data?.data || []).some((x) => String(x.asset_id || x._id) === String(noRw._id)), "ZINARA verified, no roadworthy: truck shown to customers");
     cv = (await L.api("GET", `/logistics/asset/${noRw._id}`, { token: customer.token }))?.data?.asset?.availability;
     L.check(cv?.bookable === true, "customer view: bookable without a roadworthy", cv);

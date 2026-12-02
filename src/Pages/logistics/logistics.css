@@ -13278,3 +13278,37 @@ button.logistics-cta.is-locked {
 .log-who-box .log-who-operates__options {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
 }
+
+/* 2 Dec 2026: a renewal waiting for Simba's check, inside its document's box */
+.log-doc-row__footer {
+  flex: 1 0 100%;
+}
+.log-op-renewal {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-top: 1px dashed #b9d7ee;
+  border-radius: 0 0 8px 8px;
+  background: #eef6fc;
+  color: #1f5f8b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.log-op-renewal.is-rejected {
+  background: #fdf1f0;
+  border-top-color: #f3c3bd;
+  color: #a1281b;
+}
+.log-op-renewal__tag {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #d9ecf9;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.log-op-renewal.is-rejected .log-op-renewal__tag {
+  background: #fadcd8;
+}

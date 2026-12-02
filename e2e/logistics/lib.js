@@ -270,6 +270,8 @@ async function goto(a, p, waitSel) {
   await a.page.goto(`${WEB}${p}`, { waitUntil: "domcontentloaded" });
   await a.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
   if (waitSel) await a.page.waitForSelector(waitSel, { timeout: 15000 });
+  // v2.7.84: a business account without a phone gets a popup that can't be closed (s54 tests it itself)
+  if (!a.keepPhoneGate && (await a.page.locator('[data-testid="phone-required-modal"]').count())) await passPhoneGate(a.page, { timeout: 1000 });
 }
 
 const tokenFor = (id) => JWT.sign({ userId: String(id) }, process.env.JWT_SECRET, { expiresIn: "1d" });
@@ -321,6 +323,7 @@ async function addFacePhoto(page, i = 1) {
  * selfie and their driving / plant licence. Fills it through the UI and saves.
  */
 async function completeOperatorSetup(page, { holder = "Operator", face = 2, kind = "vehicle", monthsAhead = 8, licence = true, licenceCategory = "commercial" } = {}) {
+  await passPhoneGate(page);
   const root = page.locator('[data-testid="operator-setup"]');
   await root.waitFor({ timeout: 20000 });
   const src = `data:image/jpeg;base64,${fs.readFileSync(DOCS.face(face)).toString("base64")}`;
@@ -783,4 +786,51 @@ async function done() {
   if (fail.length) process.exitCode = 1;
 }
 
-module.exports = { setDateInput, chooseOperatedBy, pickLicenceCategory, completeOperatorSetup, verifyFace, ensureRoadworthy, docExpiryYmd, fillSignupBusinessDocs, makeFleetReady, businessDocFiles, reviewDocs, verifyDocs, giveOperatorLicence, HOME, PLACES: castFor.PLACES, cast, docFile, typePhone, castPersonFor, closeDocs: DOCS.close, docRow, fillGoods, photoFixtures, addUnitPhotos, addFacePhoto, apiForm, setPlan, restartFreePeriod, adminToken, approveOwner, WEB, API, HARARE, sec, check, actor, shot, seedAuth, goto, tokenFor, api, db, bodyText, waitText, done, pickDate, pickLocation, typeMoney, postTransportJob, vehicleSelect, setInviteVia, makeCustomer, loadState, saveState, mongoose, results };
+/**
+ * 2 Dec 2026: customer search returns at most 50 rows a page and the E2E DB holds more units than
+ * that, so "is my unit listed?" pages through every result (same response shape as one call).
+ */
+async function searchAll(url, opts) {
+  const all = [];
+  let first = null;
+  for (let page = 1; page <= 40; page++) {
+    const u = `${url.replace(/([?&])limit=\d+/, "$1limit=50")}${url.includes("?") ? "&" : "?"}page=${page}`;
+    const r = await api("GET", u, opts);
+    first = first || r;
+    const rows = r?.data?.data || [];
+    all.push(...rows);
+    if (rows.length < 50) break;
+  }
+  return { ...(first || {}), data: { ...(first?.data || {}), data: all } };
+}
+
+/**
+ * 2 Dec 2026 (v2.7.84): an operator invited by email only has no phone, so after accepting the
+ * invite the compulsory "Add your phone number" popup shows and can't be closed. Do the real
+ * flow: number → WhatsApp code from the mock outbox → verify. No-op when the popup isn't there.
+ */
+let phoneSeq = 0;
+async function passPhoneGate(page, { timeout = 5000 } = {}) {
+  const modal = page.locator('[data-testid="phone-required-modal"]');
+  if (!(await modal.waitFor({ timeout }).then(() => true).catch(() => false))) return false;
+  const phone = String(782000000 + ((Date.now() + phoneSeq++ * 7919) % 900000) * 3).slice(0, 9);
+  await typePhone(page.locator("#profileNewPhone"), "+263", phone);
+  const since = new Date().toISOString();
+  await page.locator(".profile-phone__send").click();
+  await page.waitForSelector("#profilePhoneOtp", { timeout: 15000 });
+  const box = process.env.MOCK_OUTBOX || require("path").join(__dirname, "outbox.jsonl");
+  let code = "";
+  for (let i = 0; i < 40 && !code; i++) {
+    const rows = fs.existsSync(box) ? fs.readFileSync(box, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+    const hit = rows.filter((m) => m.ts >= since && m.channel === "whatsapp" && String(m.to).endsWith(phone));
+    if (hit.length) code = String(hit[hit.length - 1].variables?.["1"] || "");
+    else await new Promise((r) => setTimeout(r, 400));
+  }
+  if (!code) throw new Error(`phone gate: no code sent to ${phone}`);
+  await page.locator("#profilePhoneOtp").fill(code);
+  await page.locator(".profile-phone__verify").click();
+  await modal.waitFor({ state: "detached", timeout: 15000 });
+  return true;
+}
+
+module.exports = { passPhoneGate, searchAll, setDateInput, chooseOperatedBy, pickLicenceCategory, completeOperatorSetup, verifyFace, ensureRoadworthy, docExpiryYmd, fillSignupBusinessDocs, makeFleetReady, businessDocFiles, reviewDocs, verifyDocs, giveOperatorLicence, HOME, PLACES: castFor.PLACES, cast, docFile, typePhone, castPersonFor, closeDocs: DOCS.close, docRow, fillGoods, photoFixtures, addUnitPhotos, addFacePhoto, apiForm, setPlan, restartFreePeriod, adminToken, approveOwner, WEB, API, HARARE, sec, check, actor, shot, seedAuth, goto, tokenFor, api, db, bodyText, waitText, done, pickDate, pickLocation, typeMoney, postTransportJob, vehicleSelect, setInviteVia, makeCustomer, loadState, saveState, mongoose, results };

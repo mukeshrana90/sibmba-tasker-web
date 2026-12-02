@@ -250,7 +250,7 @@ async function holdSos(a) {
     L.check((await L.bodyText(o)).includes(tractor.name), "tractor listed on Equipment page");
     // 29 Oct 2026: equipment needs at least one document verified by Simba before customers see it
     {
-      const r = await L.api("GET", `/logistics/assets/search?kind=equipment&limit=100`, { token: L.tokenFor(st.customer._id) });
+      const r = await L.searchAll(`/logistics/assets/search?kind=equipment&limit=100`, { token: L.tokenFor(st.customer._id) });
       L.check(!(r?.data?.data || []).some((x) => String(x.asset_id || x._id) === String(tr?._id)), "tractor without documents is hidden from customers");
       const own = await L.api("GET", `/logistics/asset/${tr?._id}`, { token: L.tokenFor(st.owner._id) });
       L.check(own?.data?.document_compliance?.block?.code === "DOC_REQUIRED", "owner sees why: at least one document required", own?.data?.document_compliance?.block);
@@ -270,7 +270,10 @@ async function holdSos(a) {
       await c.page.fill('input[placeholder="Truck, tractor, unit or company name"]', st.truck.name);
       await c.page.getByRole("button", { name: /Search trucks/ }).click();
       await c.page.waitForTimeout(2500);
-      L.check(!(await L.bodyText(c)).includes(st.truck.name), "expired truck hidden from search");
+      // 2 Dec 2026: by this truck's own link — older runs can leave another unit with the same name
+      L.check((await c.page.locator(`a[href*="/logistics/asset/${st.truck._id}"]`).count()) === 0, "expired truck hidden from search");
+      const apiHit = await L.searchAll(`/logistics/assets/search?kind=vehicle&limit=50&q=${encodeURIComponent(st.truck.name)}`, { token: L.tokenFor(st.customer._id) });
+      L.check(!(apiHit?.data?.data || []).some((x) => String(x.asset_id || x._id) === String(st.truck._id)), "search API leaves it out too");
       await L.goto(c, `/logistics/asset/${st.truck._id}`);
       await c.page.waitForTimeout(1500);
       await L.shot(c, "s6-expired-asset");

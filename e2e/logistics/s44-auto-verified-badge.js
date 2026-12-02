@@ -9,7 +9,7 @@ const F = require("./fleet-helpers");
 
 const { OID } = F;
 // The admin dev app on :3001 talks to the dev API on :4041 (same database)
-const ADMIN = process.env.E2E_ADMIN_DEV || "http://localhost:3001";
+const ADMIN = process.env.E2E_ADMIN_WEB || "http://localhost:3012";
 
 (async () => {
   const RUN = L.loadState().RUN || "run";
@@ -46,18 +46,20 @@ const ADMIN = process.env.E2E_ADMIN_DEV || "http://localhost:3001";
     let r = await L.api("POST", "/admin/logistics/owners/badge", { token: adminTok, body: { id: owner._id, status: 0 } });
     L.check(r?.data?.automatic === true && r?.data?.is_verified === 1 && (await badge(owner._id)) === true, "POST /owners/badge status 0 → still on (automatic, just re-checked)", r?.data);
 
-    L.sec("44c. New owner ID copy waiting for the check → off; verified → on");
+    L.sec("44c. New owner ID copy while the current one is valid → badge stays on (v2.7.82); verified → still on");
     const files = await L.businessDocFiles(pOwner);
     since = new Date();
     r = await L.apiForm("POST", "/logistics/business-docs", { token: owner.token, body: { owner_id_kind: "national_id" }, files: [["owner_id", files.owner_id]] });
-    L.check(r?.success !== false, "owner uploads a new national ID (replaces the verified one)", r?.message);
-    L.check((await badge(owner._id)) === false, "badge OFF while the new copy waits for the check");
+    L.check(r?.success !== false, "owner uploads a new national ID (waits beside the verified one)", r?.message);
+    L.check((await badge(owner._id)) === true, "badge stays ON — the current copy still counts until the check");
     n = await notes(owner._id, since);
-    L.check(n.some((x) => /removed/i.test(x.title) && /Owner ID verified/.test(x.message)), "owner told what's missing", n.map((x) => x.message));
+    L.check(!n.some((x) => /removed/i.test(x.title)), "no 'badge removed' notice", n.map((x) => x.title));
     prof = await profile(owner._id);
-    L.check((prof?.verified_badge?.missing || []).includes("Owner ID verified"), "admin profile lists 'Owner ID verified' as missing", prof?.verified_badge);
+    L.check(prof?.verified_badge?.on === true && !(prof?.verified_badge?.missing || []).length, "admin profile: on, nothing missing", prof?.verified_badge);
     await L.verifyDocs("business", owner._id);
-    L.check((await badge(owner._id)) === true, "admin verifies it → badge ON again");
+    L.check((await badge(owner._id)) === true, "admin verifies the new copy → still ON");
+    const ids = ((await d.collection("users").findOne({ _id: OID(owner._id) }))?.logistics_business_documents || []).filter((x) => x.type === "owner_id");
+    L.check(ids.length === 1 && ids[0].review?.status === "verified", "one owner ID left (the new copy)", ids.map((x) => x.review?.status));
 
     L.sec("44d. Rejected owner ID → off");
     const idDoc = await ownerIdDoc(owner._id);
@@ -103,13 +105,15 @@ const ADMIN = process.env.E2E_ADMIN_DEV || "http://localhost:3001";
     await F.goOffline(op);
 
     L.sec("44g. Admin panel: no Set / Remove button — automatic status instead");
-    const bundle = await fetch(`${ADMIN}/static/js/bundle.js`).then((x) => x.text()).catch(() => "");
-    if (!/4041\/api\/admin/.test(bundle)) {
-      L.check(true, `admin dev app at ${ADMIN} not on the dev API — UI part skipped`);
-    } else {
-      const a = await L.actor("s44-admin");
+    // 2 Dec 2026: the admin app under test is the build on :3012 pointed at the test API (adminActor)
+    let a = null;
+    try {
+      a = await F.adminActor("s44-admin");
+    } catch (e) {
+      L.check(true, `admin app on :3012 not pointed at the test API — UI part skipped (${e.message})`);
+    }
+    if (a) {
       actors.push(a);
-      await a.ctx.addInitScript((t) => { try { sessionStorage.setItem("token", t); localStorage.setItem("adminModule", "logistics"); } catch {} }, adminTok);
       await a.page.goto(`${ADMIN}/logistics-owner/${owner._id}`, { waitUntil: "domcontentloaded" });
       const box = a.page.locator('[data-testid="verified-badge-auto"]');
       L.check(await box.waitFor({ timeout: 20000 }).then(() => true).catch(() => false), "profile: automatic badge box shown");

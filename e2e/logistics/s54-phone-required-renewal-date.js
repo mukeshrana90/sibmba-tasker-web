@@ -44,6 +44,7 @@ async function waitCode(since, phoneTail, timeout = 15000) {
     );
   const authAs = async (name, who, role = 4) => {
     const a = await L.actor(name);
+    a.keepPhoneGate = true; // this stage checks the phone popup itself
     actors.push(a);
     await L.seedAuth(a, { token: who.token, user: { _id: who._id, role, owner_id: who.owner_id || null } });
     return a;

@@ -5,7 +5,11 @@ const L = require("./lib");
 const F = require("./fleet-helpers");
 const { OID, LNG, LAT } = F;
 
-const offset = (km) => ({ lng: LNG + km / 105.97, lat: LAT });
+// 2 Dec 2026: this stage's fleets and jobs sit ~400 km east of the shared Harare base, so only its
+// own fleets can match (the E2E DB holds 170+ test units in Harare; job emails cap at 150 people)
+const SLNG = LNG + 400 / 105.97;
+const offset = (km) => ({ lng: SLNG + km / 105.97, lat: LAT });
+const AWAY = { pickup: { address: "S32 base", coordinates: [SLNG, LAT] }, dropoff: { address: "S32 drop", coordinates: [SLNG + 0.08, LAT] } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -59,7 +63,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     L.sec("32b. New job → emails");
     let since = F.nowIso();
-    const job = await F.postJob(customer, { goods: `S32 goods ${RUN}`, weight: 5 });
+    const job = await F.postJob(customer, { goods: `S32 goods ${RUN}`, weight: 5, body: AWAY });
     await sleep(3000); // sent after the response
     const nearMails = mailsTo(since, owners.near.email);
     L.check(nearMails.length === 1 && /New job for your fleet/i.test(nearMails[0].subject || ""), "matching owner emailed once", nearMails.map((m) => m.subject));
@@ -90,7 +94,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const directOp = await F.makeOperator(directOwner, person("operator", 2, "dir"), { assets: [directU._id] });
     await F.goLive(directOp, directU._id);
     since = F.nowIso();
-    const dj = await F.postJob(customer, { goods: `S32 direct ${RUN}`, weight: 5, body: { targeted_asset_id: directU._id } });
+    const dj = await F.postJob(customer, { goods: `S32 direct ${RUN}`, weight: 5, body: { ...AWAY, targeted_asset_id: directU._id } });
     await sleep(3000);
     L.check(!!dj, "direct booking posted");
     const directMails = mailsTo(since, owners.direct.email);
@@ -103,7 +107,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     L.sec("32e. A failing address doesn't fail the post");
     const failing = await mkCustomer(failEmail, C.phone("s32-fail"));
     since = F.nowIso();
-    const failJob = await L.api("POST", "/logistics/job", { token: failing.token, body: { job_type: "transport", job_class: "corridor", load_type: `S32 failing ${RUN}`, pickup: { address: L.PLACES.base, coordinates: L.PLACES.coords.harare }, dropoff: { address: L.PLACES.drops[0], coordinates: L.PLACES.coords.chitungwiza }, load_weight: { value: 5, unit: "tons" }, special_notes: "Vehicle: 6 ton", when_needed: F.ymd(Date.now() + 3 * F.DAY), budget: { amount: 300, currency: "USD" } } });
+    const failJob = await L.api("POST", "/logistics/job", { token: failing.token, body: { job_type: "transport", job_class: "corridor", load_type: `S32 failing ${RUN}`, ...AWAY, load_weight: { value: 5, unit: "tons" }, special_notes: "Vehicle: 6 ton", when_needed: F.ymd(Date.now() + 3 * F.DAY), budget: { amount: 300, currency: "USD" } } });
     L.check(failJob?.success !== false && (failJob?.data?.job?._id || failJob?.data?._id), "post succeeds although the customer's email fails", failJob?.message);
     await sleep(3000);
     const failed = F.outbox(since).filter((m) => m.channel === "email" && m.to === failEmail);
