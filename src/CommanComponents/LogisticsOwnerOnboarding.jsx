@@ -26,7 +26,8 @@ export default function LogisticsOwnerOnboarding() {
 
   const missingDocs = account?.business_docs_missing || [];
   const needsName = account ? !String(account.company_name || "").trim() : false;
-  const needed = account?.approval?.status === "pending" && (needsName || missingDocs.length > 0);
+  // 1 Dec 2026: the phone popup (PhoneRequiredGate) comes first; this one opens after it
+  const needed = account?.approval?.status === "pending" && !account?.phone_required && (needsName || missingDocs.length > 0);
   const show = Boolean(needed && !dismissed);
 
   useEffect(() => {

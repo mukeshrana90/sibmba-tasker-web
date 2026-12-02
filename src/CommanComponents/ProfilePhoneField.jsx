@@ -12,9 +12,10 @@ import { leadingZeroError } from "../utils/logisticsPhone";
  * Shows the stored number; "Change" sends a code to the NEW number
  * (WhatsApp or SMS) and saves it only after the code is verified.
  */
-export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged }) {
+export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged, bare = false }) {
   const dispatch = useDispatch();
-  const [open, setOpen] = useState(false);
+  // 1 Dec 2026: `bare` = only the add steps, always open (PhoneRequiredGate popup)
+  const [open, setOpen] = useState(bare);
   const [next, setNext] = useState({ country_code: countryCode || DEFAULT_COUNTRY_CODE, phone_number: "" });
   const [channel, setChannel] = useState("whatsapp");
   const [sent, setSent] = useState(null); // { phone_masked, channel }
@@ -32,7 +33,7 @@ export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged 
   const hasPhone = Boolean(String(phoneNumber || "").replace(/\D/g, ""));
 
   const reset = () => {
-    setOpen(false);
+    setOpen(bare);
     setSent(null);
     setOtp("");
     setError("");
@@ -43,7 +44,7 @@ export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged 
   const sendCode = async () => {
     setError("");
     if (String(next.phone_number || "").length < 6) {
-      setError("Enter the new phone number");
+      setError(bare ? "Enter your phone number" : "Enter the new phone number");
       return;
     }
     // v2.7.71 (client test B1)
@@ -86,8 +87,9 @@ export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged 
   };
 
   return (
-    <Form.Group className="mb-3 profile-phone" controlId="profilePhoneNumber">
-      <Form.Label>Phone Number</Form.Label>
+    <Form.Group className={`mb-3 profile-phone${bare ? " profile-phone--bare" : ""}`} controlId={bare ? undefined : "profilePhoneNumber"}>
+      {bare ? null : <Form.Label>Phone Number</Form.Label>}
+      {bare ? null : <>
       <div className="profile-phone__row">
         <div className="profile-phone__current">
           {hasPhone ? (
@@ -114,12 +116,13 @@ export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged 
       <Form.Text className="text-muted">
         Used for sign-in codes, password reset and WhatsApp alerts.
       </Form.Text>
+      </>}
 
       {open ? (
         <div className="profile-phone__panel">
           {!sent ? (
             <>
-              <Form.Label htmlFor="profileNewPhone">New phone number</Form.Label>
+              <Form.Label htmlFor="profileNewPhone">{bare ? "Phone number" : "New phone number"}</Form.Label>
               <LogisticsPhoneInput
                 id="profileNewPhone"
                 name="new_phone_number"
@@ -151,9 +154,11 @@ export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged 
                 <button type="button" className="btn btn-success profile-phone__send" onClick={sendCode} disabled={busy}>
                   {busy ? <ButtonLoader /> : "Send code"}
                 </button>
-                <button type="button" className="btn btn-link profile-phone__cancel" onClick={reset} disabled={busy}>
-                  Cancel
-                </button>
+                {bare ? null : (
+                  <button type="button" className="btn btn-link profile-phone__cancel" onClick={reset} disabled={busy}>
+                    Cancel
+                  </button>
+                )}
               </div>
             </>
           ) : (
@@ -196,9 +201,11 @@ export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged 
                 >
                   Use another number
                 </button>
-                <button type="button" className="btn btn-link profile-phone__cancel" onClick={reset} disabled={busy}>
-                  Cancel
-                </button>
+                {bare ? null : (
+                  <button type="button" className="btn btn-link profile-phone__cancel" onClick={reset} disabled={busy}>
+                    Cancel
+                  </button>
+                )}
               </div>
             </>
           )}

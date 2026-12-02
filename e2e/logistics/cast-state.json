@@ -1,16 +1,12 @@
 {
-  "RUN": "380tx4",
+  "RUN": "run",
   "tags": {
-    "signup.taken.38153y": {
+    "s50-runpdlo": {
       "kind": "customer",
       "i": 0
-    },
-    "s50-380tx421mm": {
-      "kind": "customer",
-      "i": 1
     }
   },
   "next": {
-    "customer": 2
+    "customer": 1
   }
 }

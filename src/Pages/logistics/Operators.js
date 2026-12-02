@@ -338,17 +338,23 @@ export default function LogisticsOperators() {
   };
 
   const onPickDoc = (id, file) => {
-    setForm((f) => ({
-      ...f,
-      docs: {
-        ...f.docs,
-        [id]: {
-          ...(f.docs[id] || {}),
-          name: file.name,
-          file,
+    setForm((f) => {
+      const cur = f.docs[id] || {};
+      // 1 Dec 2026 (client): a new copy needs the NEW expiry date, not the old copy's
+      const stale = cur.url && cur.expires && cur.expires === cur.orig_expires && operatorDocNeedsExpiry(id, cur);
+      return {
+        ...f,
+        docs: {
+          ...f.docs,
+          [id]: {
+            ...cur,
+            name: file.name,
+            file,
+            ...(stale ? { expires: "" } : {}),
+          },
         },
-      },
-    }));
+      };
+    });
   };
 
   const onDocCategory = (id, licence_category) => {

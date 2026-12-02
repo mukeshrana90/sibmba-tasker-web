@@ -163,7 +163,8 @@ export function attachReplacements(docs) {
 
 /**
  * Item 18 + v2.7.82: a document on file that has to be replaced — rejected,
- * past its expiry, or inside the renewal window — and has no renewal waiting.
+ * past its expiry, or inside the renewal window (verified or not checked yet) —
+ * and has no renewal waiting.
  */
 export function docNeedsReplace(doc) {
   if (!doc) return false;
@@ -172,7 +173,9 @@ export function docNeedsReplace(doc) {
   return (
     doc.review?.status === "rejected" ||
     docExpiryStatus(doc.expires).status === "expired" ||
-    (doc.review?.status === "verified" && docInRenewalWindow(doc)) ||
+    // 1 Dec 2026 (client): a copy that's not checked yet also gets "Upload renewal"
+    // (with the calendar) once it's close to expiry — not only verified copies.
+    (doc.review?.status !== "rejected" && docInRenewalWindow(doc)) ||
     rep?.status === "rejected"
   );
 }
