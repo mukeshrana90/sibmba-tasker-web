@@ -4,9 +4,30 @@
     "s50-runpdlo": {
       "kind": "customer",
       "i": 0
+    },
+    "s50-runo8ac": {
+      "kind": "customer",
+      "i": 1
+    },
+    "fp.corp.5p2aja": {
+      "kind": "corporate",
+      "i": 0
+    },
+    "fp.cust.5p2aja": {
+      "kind": "customer",
+      "i": 2
+    },
+    "cust.s20.run": {
+      "kind": "customer",
+      "i": 3
+    },
+    "s29-run": {
+      "kind": "customer",
+      "i": 4
     }
   },
   "next": {
-    "customer": 1
+    "customer": 5,
+    "corporate": 1
   }
 }

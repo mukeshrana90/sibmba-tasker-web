@@ -37,4 +37,7 @@ export LOGISTICS_DOC_REMINDER_HOUR=25 CAB_SERVICE_ENABLED=true
 export LOGISTICS_DEFAULT_OPERATING_RANGE_KM=${E2E_DEFAULT_RANGE_KM:-100}
 # 23 Nov: launch date off by default so free periods start at approval; s41 restarts with E2E_APPROVALS_FROM_TS
 export LOGISTICS_APPROVALS_FROM_TS=${E2E_APPROVALS_FROM_TS:-} LOGISTICS_SUPPORT_WHATSAPP=+263786545442
+# 2 Dec 2026: E2E_NO_DOC_REVIEW_SID=1 → no doc_review template (as on live until Meta approves it);
+# a rejection then goes out on the approved doc_expiry template (s56)
+[ -n "${E2E_NO_DOC_REVIEW_SID:-}" ] && export LOGISTICS_WA_DOC_REVIEW_TEMPLATE_SID=
 exec node -r ./scripts/e2e/mock-providers.js simbaTasker.js
