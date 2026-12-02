@@ -1,0 +1,112 @@
+/* 1 Dec 2026: "Add your phone number" popup + reminder bar (PhoneRequiredGate.jsx) */
+.phone-gate .modal-content {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(16, 24, 40, 0.18);
+}
+.phone-gate .modal-body {
+  padding: 26px 26px 14px;
+  font-family: "Inter", sans-serif;
+}
+.phone-gate__dialog {
+  max-width: 460px;
+}
+.phone-gate__icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #e8f5ee;
+  color: #038654;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+.phone-gate__title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #101828;
+  margin: 0 0 6px;
+}
+.phone-gate__text {
+  font-size: 14px;
+  color: #475467;
+  line-height: 1.5;
+  margin: 0 0 16px;
+}
+.phone-gate .profile-phone--bare .profile-phone__panel {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.phone-gate .profile-phone__channels {
+  margin: 10px 0 4px;
+}
+.phone-gate .profile-phone__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.phone-gate .profile-phone__send,
+.phone-gate .profile-phone__verify {
+  min-width: 130px;
+}
+.phone-gate__foot {
+  display: flex;
+  justify-content: center;
+  border-top: 1px solid #eaecf0;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.phone-gate__foot .btn-link {
+  color: #667085;
+  font-size: 14px;
+  text-decoration: none;
+}
+.phone-gate__foot .btn-link:hover {
+  color: #101828;
+}
+
+.phone-gate-bar {
+  /* floating pill: works over every layout (fixed sidebars, sticky headers) */
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 1040;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 16px;
+  background: #fffaeb;
+  border: 1px solid #fedf89;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+  color: #93370d;
+  font-size: 14px;
+  font-family: "Inter", sans-serif;
+}
+@media (max-width: 576px) {
+  .phone-gate-bar {
+    bottom: 12px;
+    font-size: 13px;
+    border-radius: 14px;
+  }
+}
+.phone-gate-bar button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 14px;
+  background: #038654;
+  color: #fff;
+  font-weight: 600;
+  font-size: 13px;
+}
+.phone-gate-bar button:hover {
+  background: #026b43;
+}

@@ -106,7 +106,8 @@ function harareDay(days = 0) {
     await setRego(harareDay(-1));
     await openUnit();
     L.check((await chip()) === "Hidden — documents expired", "expired Road licence: 'Hidden — documents expired'", await chip());
-    L.check((await o.page.locator(".log-owner-asset__head .log-chip").count()) === 1, "only one status chip in the header");
+    // The page header only (the Operators card further down reuses the class for its own "In use by" chip)
+    L.check((await o.page.locator(".log-owner-asset__head").first().locator(".log-chip").count()) === 1, "only one status chip in the header", await o.page.locator(".log-owner-asset__head").first().locator(".log-chip").allInnerTexts());
     L.check(/Hidden from customers — documents expired/.test(await L.bodyText(o)), "the red banner explains why");
     await L.shot(o, "s40-unit-hidden-expired");
     fs.copyFileSync(await L.shot(o, "s40-banner"), path.join(OUT, "3-unit-page-banner.png"));

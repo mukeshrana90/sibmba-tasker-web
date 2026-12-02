@@ -52,7 +52,7 @@ const F = require("./fleet-helpers");
     const raw = JSON.stringify(det);
     L.check(!raw.includes(VIN) && !raw.includes(ownerEmail) && !raw.includes(ownerName), "detail payload has no VIN / owner email / owner name anywhere");
 
-    const srch = await L.api("GET", `/logistics/assets/search?kind=vehicle&limit=100`, { token: customer.token });
+    const srch = await L.searchAll(`/logistics/assets/search?kind=vehicle&limit=100`, { token: customer.token });
     const rows = srch?.data?.assets || srch?.data?.results || srch?.data?.rows || Object.values(srch?.data || {}).find(Array.isArray) || [];
     const row = rows.find((r) => String(r.asset_id) === unit._id);
     L.check(!!row, "search: the truck is listed", rows.length);

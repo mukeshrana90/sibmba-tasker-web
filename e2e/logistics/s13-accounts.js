@@ -139,7 +139,7 @@ const BACKEND = path.resolve(__dirname, "../../../sibmba-tasker-backend");
   L.check(live?.success !== false, "operator on the running job may stay live (finish current task)");
   const st2 = await L.api("POST", `/logistics/job/${running._id}/status`, { token: opTok, body: { status: 3 } });
   L.check(st2?.success !== false || !/suspend/i.test(st2?.message || ""), `running job can still progress (${st2?.message})`);
-  const search = await L.api("GET", "/logistics/assets/search?kind=vehicle&limit=100", { token: cust.token });
+  const search = await L.searchAll("/logistics/assets/search?kind=vehicle&limit=100", { token: cust.token });
   L.check(!JSON.stringify(search).includes(String(unit._id)), "suspended owner's unit hidden from customers");
   const ob = await L.actor("susp-owner");
   await L.seedAuth(ob, { token: L.tokenFor(owner._id), user: { ...owner, role: 4 } });

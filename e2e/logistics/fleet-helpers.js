@@ -177,7 +177,13 @@ module.exports = { resetPeople, OID, DAY, ymd, nowIso, outbox, waTo, backend, ma
 /** Admin panel actor (dev server on :3012, pointing at the test API; refuses anything else). */
 const ADMIN_WEB = process.env.E2E_ADMIN_WEB || "http://localhost:3012";
 async function adminActor(name = "admin") {
-  const bundle = await fetch(`${ADMIN_WEB}/static/js/bundle.js`).then((r) => r.text()).catch(() => "");
+  let bundle = await fetch(`${ADMIN_WEB}/static/js/bundle.js`).then((r) => r.text()).catch(() => "");
+  if (!/api\/admin/.test(bundle)) {
+    // 2 Dec 2026: a production build (main.<hash>.js) served on :3012 works too
+    const html = await fetch(`${ADMIN_WEB}/`).then((r) => r.text()).catch(() => "");
+    const main = (html.match(/\/static\/js\/main\.[0-9a-f]+\.js/) || [])[0];
+    if (main) bundle = await fetch(`${ADMIN_WEB}${main}`).then((r) => r.text()).catch(() => "");
+  }
   const port = new URL(L.API).port;
   if (!new RegExp(`(localhost|127\\.0\\.0\\.1):${port}/api/admin`).test(bundle)) throw new Error(`admin app at ${ADMIN_WEB} must point at the test API :${port} (see s12 header)`);
   const a = await L.actor(name);

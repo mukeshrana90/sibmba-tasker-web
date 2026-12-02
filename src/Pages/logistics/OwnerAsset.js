@@ -261,6 +261,7 @@ export default function LogisticsOwnerAsset() {
         url: existing?.url || null,
         name: existing?.name || null,
         expires: toDateInput(existing?.expires),
+        origExpires: toDateInput(existing?.expires),
         file: null,
         renewing: Boolean(existing?.replacement && existing.replacement.status !== "rejected"),
       };
@@ -271,6 +272,7 @@ export default function LogisticsOwnerAsset() {
         url: existing?.url || null,
         name: existing?.name || null,
         expires: toDateInput(existing?.expires),
+        origExpires: toDateInput(existing?.expires),
         file: null,
         renewing: Boolean(existing?.replacement && existing.replacement.status !== "rejected"),
       };
@@ -446,14 +448,22 @@ export default function LogisticsOwnerAsset() {
   };
 
   const onPickDoc = (type, file) => {
-    setDocDrafts((prev) => ({
-      ...prev,
-      [type]: {
-        ...(prev[type] || {}),
-        file,
-        name: file.name,
-      },
-    }));
+    setDocDrafts((prev) => {
+      const cur = prev[type] || {};
+      // 1 Dec 2026 (client): a new copy of an expiring document needs the NEW expiry
+      // date — don't carry the old copy's date over (it hid the calendar's "required").
+      const stale =
+        ASSET_COMPLIANCE_TYPES.includes(type) && cur.url && cur.expires && cur.expires === cur.origExpires;
+      return {
+        ...prev,
+        [type]: {
+          ...cur,
+          file,
+          name: file.name,
+          ...(stale ? { expires: "" } : {}),
+        },
+      };
+    });
   };
 
   const onDocExpiry = (type, expires) => {
@@ -1306,7 +1316,9 @@ export default function LogisticsOwnerAsset() {
                               min={tomorrowYmd()}
                             />
                             {(entry.file || entry.url) && !entry.expires && ASSET_COMPLIANCE_TYPES.includes(d.id) ? (
-                              <span className="log-field-error">Expiry date is required</span>
+                              <span className="log-field-error" data-testid={`doc-expiry-required-${d.id}`}>
+                                {entry.file && entry.url ? "Pick the new expiry date from the new document" : "Expiry date is required"}
+                              </span>
                             ) : null}
                             {entry.renewing && !entry.file ? (
                               <small className="log-hint" data-testid="doc-renewing-lock">Renewal waiting for Simba Tasker&apos;s check</small>

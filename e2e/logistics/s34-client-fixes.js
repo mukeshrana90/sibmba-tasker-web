@@ -34,7 +34,7 @@ const PLUS = "464Q+H9G, Harare, Zimbabwe";
     await provA.page.evaluate(() => { localStorage.setItem("latitude", "-17.8292"); localStorage.setItem("longitude", "31.0522"); });
     // Provider profile data: the real API, its rating fields replaced for each case
     const patchProfile = (url, patch) => provA.ctx.route(url, async (route) => {
-      const r = await route.fetch({ url: route.request().url().replace("https://localhost:3001", L.API) }).catch(() => null);
+      const r = await route.fetch({ url: route.request().url().replace(new URL(L.WEB).origin, L.API) }).catch(() => null);
       if (!r) return route.abort();
       const body = await r.json().catch(() => ({}));
       if (body?.data) patch(body.data);
@@ -165,7 +165,7 @@ const PLUS = "464Q+H9G, Harare, Zimbabwe";
     const noExpiryId = await L.apiForm("POST", "/logistics/business-docs", { token: ownerB.token, body: { owner_id_kind: "passport" }, files: [["owner_id", biz.owner_id]] });
     L.check(noExpiryId?.success === false && /expiry/i.test(noExpiryId?.message || ""), "API: owner ID without expiry still refused", noExpiryId);
 
-    // Sign-up (UI): tax certificate without an expiry
+    // Sign-up (UI): 30 Nov 2026 — only the required papers; the tax certificate is added later (verification page, above)
     const pSig = person("owner", 2, "sig");
     const sg = await A("signup");
     await L.goto(sg, "/sign-up?role=logistics", "form");
@@ -178,14 +178,14 @@ const PLUS = "464Q+H9G, Harare, Zimbabwe";
     await sg.page.fill('input[name="confirmPassword"]', "Passw0rd!");
     await sg.page.check('input[name="terms"]');
     await L.fillSignupBusinessDocs(sg.page, pSig, { taxExpiry: false });
-    L.check(/Expiry date \(optional\)/.test(await sg.page.locator(".log-signup-doc", { hasText: "Tax" }).innerText().catch(() => "")), "sign-up: tax expiry says optional");
+    L.check((await sg.page.locator("#biz-tax").count()) === 0, "sign-up: no tax row (it's added on the verification page)");
     await sg.page.locator('form button[type="submit"]').click();
     await sg.page.getByText("Email", { exact: true }).first().click({ timeout: 10000 });
     await sg.page.locator(".modal button", { hasText: /next|continue|send/i }).last().click();
     await sg.page.waitForURL(/otp/i, { timeout: 15000 }).catch(() => {});
     const su = await d.collection("users").findOne({ email: pSig.email }, { projection: { logistics_business_documents: 1 } });
-    const taxSig = (su?.logistics_business_documents || []).find((x) => x.type === "tax");
-    L.check(!!taxSig && !taxSig.expires, "sign-up: tax certificate saved with no expiry", taxSig);
+    const sigTypes = (su?.logistics_business_documents || []).map((x) => x.type);
+    L.check(sigTypes.includes("business_registration") && sigTypes.includes("owner_id") && !sigTypes.includes("tax"), "sign-up: the required papers saved, no tax", sigTypes);
     if (su) await d.collection("users").deleteOne({ _id: su._id });
   } catch (e) {
     L.check(false, "stage crashed", e.message.split("\n")[0]);

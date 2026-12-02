@@ -32,6 +32,8 @@ function load(force = false) {
             // 12 Nov 2026: operator's own selfie + licence (first screen after accepting)
             operator_face: user.operator_face || null,
             operator_licence: user.operator_licence || null,
+            // 1 Dec 2026: no phone yet (Google/Apple sign-up) → PhoneRequiredGate asks first
+            phone_required: Boolean(user.phone_required),
           }
         : null;
       cacheAt = Date.now();

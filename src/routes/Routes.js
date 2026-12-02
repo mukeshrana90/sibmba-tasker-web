@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
+import PhoneRequiredGate from "../CommanComponents/PhoneRequiredGate";
 import { ChatProvider } from "../context/ChatProvider";
 import ScrollToTop from "../Hooks/ScrollToTop";
 import PrivateRoute from "./PrivateRoute";
@@ -155,6 +156,8 @@ const RoutesPage = () => {
       {/* App-wide so every nav's unread-message badge is live, not only on /messages */}
       <ChatProvider>
       <ScrollToTop />
+      {/* 1 Dec 2026: owners, operators and providers must add a phone (Google/Apple sign-up) */}
+      <PhoneRequiredGate />
       <Suspense fallback={<Loader />}>
         <Routes>
           {/* Public Routes */}

@@ -55,19 +55,8 @@ const path = require("path");
     const rego = L.docRow(p, "Road licence").first();
     await rego.locator('input[type="file"]').setInputFiles(await L.docFile("rego", docInfo));
     await L.pickDate(p, rego.locator(".log-doc-row__expiry input"), 6);
-    // v2.7.66: roadworthy is optional (only ZINARA is compulsory); this owner adds one anyway
-    {
-      const rw = L.docRow(p, "Roadworthy").first();
-      L.check(!/\*/.test(await rw.locator(".log-doc-row__body > b").innerText()), "Roadworthy is not marked * (optional)");
-      await rw.locator('input[type="file"]').setInputFiles(await L.docFile("roadworthy", docInfo));
-      await L.pickDate(p, rw.locator(".log-doc-row__expiry input"), 6);
-    }
-    // insurance doc without expiry → must be rejected
-    const insRow = L.docRow(p, "Insurance").first();
-    await insRow.locator('input[type="file"]').setInputFiles(await L.docFile("insurance", docInfo));
-    await p.locator('form.log-fleet-form button[type="submit"]').click();
-    L.check(await L.waitText(o, /Insurance: expiry date is required/), "doc without expiry blocked (toast)");
-    await L.pickDate(p, insRow.locator(".log-doc-row__expiry input"), 6);
+    // 24 Nov 2026 (B36): the Add form asks only for the ZINARA; optional papers go on the truck's page
+    L.check((await L.docRow(p, "Roadworthy").count()) === 0 && (await L.docRow(p, "Insurance").count()) === 0, "Add form: only the ZINARA row (optional papers later)");
     // doc 12 · 4.3: at least 2 photos
     await p.locator('form.log-fleet-form button[type="submit"]').click();
     L.check(await L.waitText(o, /Add at least 2 real photos/), "unit without photos is refused (toast)");
@@ -90,7 +79,21 @@ const path = require("path");
     if (asset) {
       st.truck = { _id: String(asset._id), plate, name: asset.name };
       L.check(Array.isArray(asset.location?.coordinates) && asset.location.coordinates[0] !== 0, "asset has base coords", asset.location);
-      const docs = asset.documents || [];
+      // Optional papers on the saved truck (B36): a paper without expiry is refused; roadworthy added
+      const ins = await L.apiForm("PATCH", `/logistics/asset/${asset._id}`, {
+        token: st.owner.token,
+        body: { document_types: ["insurance"], document_expires: [""] },
+        files: [["documents", await L.docFile("insurance", docInfo)]],
+      });
+      L.check(ins?.success === false && /Insurance: expiry date is required/i.test(ins?.message || ""), "doc without expiry blocked", ins?.message);
+      const rwYmd = new Date(Date.now() + 180 * 864e5).toISOString().slice(0, 10);
+      const rw = await L.apiForm("PATCH", `/logistics/asset/${asset._id}`, {
+        token: st.owner.token,
+        body: { document_types: ["roadworthy"], document_expires: [rwYmd] },
+        files: [["documents", await L.docFile("roadworthy", docInfo)]],
+      });
+      L.check(rw?.success !== false, "optional Roadworthy added on the truck", rw?.message);
+      const docs = (await d.collection("logistics_assets").findOne({ _id: asset._id }))?.documents || [];
       L.check(docs.length >= 2 && docs.every((x) => x.expires_at || x.expires || x.expiry), "documents saved with expiry", docs.map((x) => ({ t: x.type, e: x.expires_at || x.expires })));
     }
     await L.shot(o, "s2-fleet-list");
@@ -176,7 +179,7 @@ const path = require("path");
       const goLive = () => L.api("PATCH", "/logistics/me/availability", { token: st.operator.token, body: { state: "available_now", asset_id: st.truck._id, lat, lng } });
       const cust = await L.makeCustomer(`cust.${RUN}`);
       const listed = async () => {
-        const r = await L.api("GET", "/logistics/assets/search?kind=vehicle&limit=100", { token: cust.token });
+        const r = await L.searchAll("/logistics/assets/search?kind=vehicle&limit=100", { token: cust.token });
         return (r?.data?.data || []).some((x) => String(x.asset_id || x._id) === st.truck._id);
       };
       const view = async () => (await L.api("GET", `/logistics/asset/${st.truck._id}`, { token: cust.token }))?.data?.asset?.availability || {};

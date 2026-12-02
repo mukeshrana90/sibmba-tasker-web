@@ -82,6 +82,9 @@ describe("documents", () => {
     const soon = { _id: "a", type: "rego", expires: ymd(20), review: { status: "verified" } };
     expect(docNeedsReplace(soon)).toBe(true);
     expect(docNeedsReplace({ ...soon, expires: ymd(90) })).toBe(false);
+    // 1 Dec 2026: not-yet-checked copies close to expiry also get "Upload renewal"
+    expect(docNeedsReplace({ ...soon, review: { status: "pending" } })).toBe(true);
+    expect(docNeedsReplace({ ...soon, review: undefined })).toBe(true);
     setReplaceWindowDays(120);
     expect(docNeedsReplace({ ...soon, expires: ymd(90) })).toBe(true);
     setReplaceWindowDays(30);

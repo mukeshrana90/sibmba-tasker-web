@@ -26,6 +26,8 @@ import "../Pages/logistics/logistics.css";
 
 const LICENCE_ROW = [{ id: "licence", label: "Driving / plant licence", hint: "Tap to upload" }];
 const dateInput = (v) => (v ? new Date(v).toISOString().slice(0, 10) : "");
+// "02 Dec 2031"
+const fmtDay = (v) => new Date(v).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
 /**
  * One line on what is still needed, from the server's blocks (12 Nov 2026: the client
@@ -136,6 +138,8 @@ export function OwnerOperatorSetup({ onSaved, compact = false }) {
       }
       toast.success("Saved — Simba Tasker will check your documents");
       setLicence(null);
+      // 2 Dec 2026: the card shows the copy on file again (a renewal keeps its own date below)
+      setExpires("");
       setFace(null);
       setFacePreview("");
       const fresh = await refreshLogisticsAccount();
@@ -193,15 +197,33 @@ export function OwnerOperatorSetup({ onSaved, compact = false }) {
             url: licence ? null : op?.licence?.url || null,
             name: licence?.name || (op?.licence?.url ? "Your licence" : null),
             file: licence,
-            // A new file uses the type picked here; the copy on file keeps its own
-            expires: licence ? (category === "commercial" ? expires : "") : expires,
+            // A new file uses the type picked here; the copy on file keeps its own date
+            // (2 Dec 2026: never the date typed for a renewal next to the old copy's status)
+            expires: licence ? (category === "commercial" ? expires : "") : dateInput(op?.licence?.expires),
             licence_category: licence ? category : op?.licence?.licence_category,
             review: op?.licence?.status
               ? { status: op.licence.status, reason: op.licence.reason }
               : null,
+            // 2 Dec 2026: the new copy waiting for Simba's check sits inside the licence box
+            footer:
+              !licence && op?.licence?.renewal ? (
+                <p
+                  className={`log-op-renewal${op.licence.renewal.status === "rejected" ? " is-rejected" : ""}`}
+                  data-testid="owner-licence-renewal"
+                  data-review={op.licence.renewal.status}
+                >
+                  <span className="log-op-renewal__tag">{op.licence.renewal.status === "rejected" ? "New copy rejected" : "New copy · waiting for check"}</span>
+                  {op.licence.renewal.status === "rejected"
+                    ? `Your new licence was rejected${op.licence.renewal.reason ? `: ${op.licence.renewal.reason}` : ""}. Upload it again — the current copy still counts until it expires.`
+                    : `New licence uploaded${op.licence.renewal.expires ? ` · expires ${fmtDay(op.licence.renewal.expires)}` : ""} · waiting for Simba Tasker's check. The current copy keeps you working until then.`}
+                </p>
+              ) : null,
           },
         }}
-        onPick={(_id, f) => setLicence(f)}
+        onPick={(_id, f) => {
+          setLicence(f);
+          setExpires("");
+        }}
         onExpiry={(_id, v) => setExpires(v)}
         onCategory={(_id, c) => setCategory(c)}
       />
