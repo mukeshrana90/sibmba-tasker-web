@@ -1,0 +1,430 @@
+================ s5-cab
+
+▶ 5. Owner adds a cab (UI)
+  FAIL  stage crashed  → page.fill: Timeout 30000ms exceeded.
+  PASS  owner: no page/console errors
+  PASS  owner: no 5xx
+  PASS  customer: no page/console errors
+  PASS  customer: no 5xx
+
+4/5 passed
+================ s8-ops
+  FAIL  stage crashed  → Cannot read properties of undefined (reading 'token')
+  PASS  owner: no page/console errors
+  PASS  owner: no 5xx
+  PASS  customer: no page/console errors
+  PASS  customer: no 5xx
+  PASS  operator: no page/console errors
+  PASS  operator: no 5xx
+  PASS  operator2: no page/console errors
+  PASS  operator2: no 5xx
+
+8/9 passed
+================ s18-uploads-more
+  PASS  fresh owner approved
+
+▶ 18a. Add truck: corrupt photo refused by the server with a message
+  PASS  exactly 10 MB PDF paper accepted by the picker
+  PASS  corrupt .jpg passes the browser check (it can't decode it)
+  FAIL  stage crashed: page.waitForResponse: Timeout 45000ms exceeded while waiting for event "response"
+page.waitForResponse: Timeout 45000ms exceeded while waiting for event "response"
+    at waitJson (/home/server/Desktop/Projects/SibmbaTasker/sibmba-tasker-web/e2e/logistics/s18-uploads-more.js:27:17)
+    at /home/server/Desktop/Projects/SibmbaTasker/sibmba-tasker-web/e2e/logistics/s18-uploads-more.js:78:16 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+3/4 passed
+================ s21-doc-review
+
+▶ 21a. Client demo A: owner registers (UI), one document rejected, replaces it, approved
+  PASS  new company is Pending
+  PASS  owner registered through the browser
+  PASS  owner ID rejected with reason_code + note
+  PASS  Approve is disabled while a required document is rejected
+  PASS  doc_review WhatsApp names the document and reason (essential)
+  PASS  notification carries business_doc:true
+  PASS  owner sees the rejection reason
+  PASS  deep link highlights the document
+  PASS  replaced owner ID goes back to Pending
+  PASS  the other document stays Verified
+  PASS  Approve enabled again
+  PASS  company approved
+  PASS  approval adds no second row for papers already decided
+  PASS  every business document has its history
+  PASS  audit keeps the earlier rejection
+  PASS  owner no longer sees 'waiting for approval'
+
+▶ 21b. Admin: reason picker, History popup, audit trail (UI + API)
+  PASS  picker offers the five reasons
+  PASS  Reject disabled with no reason
+  PASS  'Other' needs a note
+  PASS  note entered: Reject enabled
+  PASS  stored reason_code=other + note
+  PASS  stored who / when
+  PASS  API: bad reason_code → REASON_REQUIRED
+  PASS  API: other without a note → REASON_REQUIRED
+  PASS  API: no reason → refused
+  PASS  History popup shows the decision and reason
+  PASS  doc-audit row: who, when, decision, reason, file, source
+
+▶ 21c. Zoom and pan in the image viewer
+  PASS  starts at 100%
+  PASS  can't zoom out below 100%
+  PASS  zoom in
+  PASS  image really grows
+  PASS  dragging pans the zoomed image
+  PASS  zoom out
+  PASS  reset returns to 100%
+
+▶ 21d. Per-photo verify and reject; customers don't see rejected photos
+  PASS  photo 1 verified
+  PASS  photos stays a plain string list
+  PASS  photo 2 rejected
+  PASS  photo history popup (doc_type=photo)
+  PASS  doc-audit subject=photo doc_type=photo returns rows
+  PASS  customer response leaves out the rejected photo
+  PASS  customer response has no review data
+  PASS  owner told a photo was rejected
+  PASS  all photos rejected flagged
+  PASS  verifying one lifts it
+
+▶ 21e. Operator face photo: row, verify, reject, history
+  PASS  face photo rejected
+  PASS  face history popup
+  PASS  doc-audit subject=face_photo returns rows
+  PASS  face photo verified
+
+▶ 21f. Owner: one-tap replace on the rejected document (UI); other documents untouched
+  PASS  ?doc=insurance scrolls to and highlights the row (.is-doc-highlight)
+  PASS  rejection notice carries doc_type (and asset_id) for that link
+  PASS  'Replace document' on the rejected insurance
+  PASS  no Replace on a pending, fine document
+  PASS  Upload waits for the new expiry date
+  PASS  toast: replaced
+  PASS  new file, back to Pending
+  PASS  the other documents are untouched (documents + document_types)
+  PASS  audit: owner_replace row
+
+▶ 21g. Date-only change keeps a rejected document Rejected
+  PASS  date saved
+  PASS  unit document stays Rejected
+  PASS  audit: date_change row
+  PASS  operator licence stays Rejected after a date-only change
+
+▶ 21h. Operator: replace rejected licence, one file only (UI)
+  PASS  ?operator=&doc=licence opens the form at the document, highlighted
+  PASS  operator licence replaced from the form (documents + document_types)
+  PASS  licence back to Pending, not duplicated
+  PASS  v2.7.68: a replaced licence waiting for Simba's check stops the operator
+  PASS  rejected optional medical doesn't stop the operator
+
+▶ 21i. Optional vs compulsory: only ZINARA blocks a truck
+  PASS  insurance stays rejected
+  PASS  rejected insurance (optional): truck still shown to customers
+  PASS  and bookable
+  PASS  doc row: required=false, blocking=false, warning
+  PASS  owner sees the warning, not a block
+  PASS  admin row shows the warning (.log-doc-warning)
+  PASS  expired insurance (optional): still shown
+  PASS  rejected ZINARA: truck hidden
+  PASS  doc row: required + blocking
+  PASS  v2.7.66: expired roadworthy only warns, still listed
+  PASS  v2.7.66: roadworthy waiting for the check, still listed
+  PASS  back to all compulsory verified: listed
+  PASS  every photo rejected: truck hidden
+  PASS  …and the operator live on it went offline straight away
+  PASS  block PHOTOS_REJECTED tells the owner why
+  PASS  one photo fine again: operator can go live
+  PASS  one photo fine again: listed
+
+▶ 21j. Truck without roadworthy: saves and is shown (optional, v2.7.66; Add truck UI)
+  PASS  Add form: no Roadworthy row (optional, added later)
+  PASS  expiry * appears once a file is attached
+  PASS  save isn't blocked without roadworthy
+  PASS  saved without a roadworthy
+  PASS  ZINARA verified, no roadworthy: truck shown to customers
+  PASS  customer view: bookable without a roadworthy
+
+▶ 21k. Admin: stricter check for a self-operating owner
+  PASS  owners list: stricter badge
+  PASS  profile: stricter badge
+  PASS  licence, face and owner ID side by side
+  PASS  statuses shown
+  PASS  API: self_operator + stricter_check
+  PASS  owner's face photo reviewed like an operator's
+
+▶ 21l. Unit status label for admin follows customer_view
+  PASS  admin unit row has customer_view
+  PASS  admin: no page/console errors
+  PASS  admin: no 5xx
+  PASS  demo-owner: no page/console errors
+  PASS  demo-owner: no 5xx
+  PASS  owner: no page/console errors
+  PASS  owner: no 5xx
+
+102/102 passed
+================ s32-job-email
+
+▶ 32a. Fleets set up: matching (operator offline), far, banned, unapproved
+  PASS  pending owner's unit is held back
+
+▶ 32b. New job → emails
+  PASS  matching owner emailed once
+  PASS  email links to the job
+  PASS  offline operator of the matching fleet emailed once
+  PASS  far owner: no email
+  PASS  far operator: no email
+  PASS  banned owner: no email
+  PASS  unapproved owner: no email
+  PASS  customer gets one confirmation
+  PASS  one recipient per message (no shared To)
+
+▶ 32c. Poster isn't emailed about their own job
+  PASS  mailer run with the owner as poster
+  PASS  poster gets no 'new job' email for their own job
+
+▶ 32d. Direct booking emails that unit's owner and operators
+  PASS  direct booking posted
+  PASS  direct owner emailed
+  PASS  direct unit's operator emailed
+  PASS  other fleets aren't told about a direct booking
+  PASS  customer gets the confirmation
+
+▶ 32e. A failing address doesn't fail the post
+  PASS  post succeeds although the customer's email fails
+  PASS  the mock records the failed send
+  PASS  other recipients still get theirs
+
+20/20 passed
+================ s34-client-fixes
+
+▶ 34a. Provider profile: no reviews shows New; a reviewed one still shows its score
+  PASS  no reviews: profile says New
+  PASS  no reviews: no 0.0 and no '0 reviews'
+  PASS  two similar providers shown
+  PASS  similar provider without reviews: New, no 0.0
+  PASS  similar provider with reviews still shows its score
+  PASS  reviewed: profile shows its score
+
+▶ 34b. The payment promise is gone from the profile
+  PASS  no .guarantee block
+  PASS  no payment promise on the page
+
+▶ 34c. Truck with no reviews shows New; a reviewed one keeps its score
+  PASS  no reviews: truck page says New
+  PASS  no reviews: truck page has no 0.0 / 0 reviews
+  PASS  reviewed truck still shows its score
+
+▶ 34d. Plus code address
+  PASS  posted job: plus code removed from the saved address
+  PASS  address isn't empty
+  PASS  job edit: plus code removed
+  PASS  customer's job page: no plus code
+  PASS  operator's job page: no plus code
+
+▶ 34e. Old job: fix script
+  PASS  fix script (dry run) lists the old job
+  PASS  dry run changes nothing and says so
+  PASS  dry run left the job untouched
+  PASS  fix logic cleans the old job
+
+▶ 34f. Tax certificate: expiry optional, past date refused, owner ID still needs one
+  PASS  owner uploads the required documents
+  PASS  verification page: tax expiry says optional
+  PASS  tax certificate uploads without an expiry (verification page)
+  PASS  saved with no expiry
+  PASS  API: past tax expiry refused
+  PASS  API: owner ID without expiry still refused
+  FAIL  sign-up: tax expiry says optional
+  FAIL  sign-up: tax certificate saved with no expiry
+  PASS  customer-view: no page/console errors
+  PASS  customer-view: no 5xx
+  PASS  fleet: no page/console errors
+  PASS  fleet: no 5xx
+  PASS  ownerB: no page/console errors
+  PASS  ownerB: no 5xx
+  PASS  signup: no page/console errors
+  PASS  signup: no 5xx
+
+34/36 passed
+================ s40-client-points-nov17
+
+▶ 40. Fixtures: owner (free period), 15 t truck, operator live
+  PASS  15 t is stored as 15 (not 20)
+  PASS  operator live on the 15 t truck
+
+▶ 40 2b. 18 t job never reaches the 15 t truck; 14 t does
+  PASS  18 t job is not in the operator's available work
+  PASS  14 t job is in the operator's available work
+  PASS  quote on the 18 t job is refused
+  PASS  quote on the 14 t job goes through
+
+▶ 40 2a/3. Owner unit page: real capacity, one status, no bare 'regular'
+  PASS  header shows the real capacity '15 tons'
+  PASS  no '20 ton' anywhere on the unit page
+  PASS  no bare lowercase 'regular' on the unit page
+  PASS  no 'Vehicle needed tier' row
+  PASS  ready unit: one status 'Listed'
+  PASS  edit form hint: 'Matches loads up to 15 tons'
+  PASS  edit form: no 'Vehicle needed: 20 ton'
+  PASS  fleet list type: 'Logistic · Truck'
+  PASS  fleet list: no bare 'regular'
+  PASS  expired Road licence: 'Hidden — documents expired'
+  FAIL  only one status chip in the header
+  PASS  the red banner explains why
+  PASS  switched off: 'Disabled'
+  PASS  over the plan limit: 'Plan limit'
+
+▶ 40 2c. Direct booking saves 'Vehicle: 15 ton', refuses 18 t
+  PASS  vehicle field: 'Up to 15 t'
+  PASS  18 t refused: 'This unit can take up to 15 tons'
+  PASS  saved job says 'Vehicle: 15 ton'
+  PASS  direct booking saved at 15 t, not 18
+  PASS  job notes: 'Truck type: Regular', no bare 'regular'
+  PASS  edit: vehicle field keeps 'Up to 15 t'
+  PASS  after saving the edit: still 'Vehicle: 15 ton'
+
+▶ 40 4. Document expiry: what the owner receives
+  PASS  WhatsApp sent: 'expires in 7 days'
+  PASS  WhatsApp sent: 'expires today'
+  PASS  WhatsApp sent: 'expired'
+  PASS  3 in-app notifications (7 days, today, expired)
+  PASS  bell menu lists the expiry notifications
+  PASS  messages.txt written for the client
+
+▶ 40 6. Sign-in / sign-up / home numbers
+  PASS  /login: live Registered providers · Users · 4.1★
+  PASS  /login: old labels gone
+  PASS  /login: old numbers gone
+  PASS  /sign-up: live Registered providers · Users · 4.1★
+  PASS  /sign-up: old labels gone
+  PASS  /sign-up: old numbers gone
+  PASS  /: live Registered providers · Users · 4.1★
+  PASS  /: old labels gone
+  PASS  /: old numbers gone
+  PASS  s40-owner: no page/console errors
+  PASS  s40-owner: no 5xx
+  PASS  s40-customer: no page/console errors
+  PASS  s40-customer: no 5xx
+  PASS  s40-wa: no page/console errors
+  PASS  s40-wa: no 5xx
+  PASS  s40-visitor: no page/console errors
+  PASS  s40-visitor: no 5xx
+
+49/50 passed
+================ s44-auto-verified-badge
+
+▶ 44a. New company: no badge while pending; approval + verified documents turn it on by itself
+  PASS  pending company: no badge
+  PASS  admin approves the company
+  PASS  badge ON automatically after approval with verified documents
+  PASS  owner told: 'Verified badge added'
+  PASS  admin profile: verified_badge on, nothing missing
+
+▶ 44b. The admin endpoint can't force it any more
+  PASS  POST /owners/badge status 0 → still on (automatic, just re-checked)
+
+▶ 44c. New owner ID copy while the current one is valid → badge stays on (v2.7.82); verified → still on
+  PASS  owner uploads a new national ID (waits beside the verified one)
+  PASS  badge stays ON — the current copy still counts until the check
+  PASS  no 'badge removed' notice
+  PASS  admin profile: on, nothing missing
+  PASS  admin verifies the new copy → still ON
+  PASS  one owner ID left (the new copy)
+
+▶ 44d. Rejected owner ID → off
+  PASS  rejecting the owner ID → badge OFF
+  PASS  a rejected required document sends the company back to approval → listed as missing
+  PASS  new copy verified but company still waiting → still off
+  PASS  company approved again → ON
+
+▶ 44e. Expired passport (hourly document pass) → off, owner told
+  PASS  document pass ran (scoped to this owner)
+  PASS  expired passport → badge OFF
+  PASS  owner told the badge is off
+  PASS  renewed date → the pass turns it back ON
+  PASS  …silently (the hourly pass never sends 'badge added')
+
+▶ 44f. Customer sees 'Verified' only on a bookable unit
+  PASS  operator live on the verified truck
+  PASS  search row carries the owner's Verified badge
+
+▶ 44g. Admin panel: no Set / Remove button — automatic status instead
+  PASS  profile: automatic badge box shown
+  PASS  profile: 'Verified badge: on'
+  PASS  profile: no Set / Remove Verified Badge button
+  PASS  profile: 'not yet' + what's missing
+  PASS  owners list: no badge buttons
+  PASS  owners list: 'Verified badge' status column
+
+29/29 passed
+================ s58-admin-doc-alerts
+
+▶ 58. Fixtures: approved owner, truck + operator all verified; admin has looked at the bell
+  PASS  seen endpoint works
+  PASS  nothing new right after 'seen'
+
+▶ 58a. Owner uploads a ZINARA renewal, then an operator licence renewal → 2 new
+  PASS  ZINARA renewal uploaded
+  PASS  count API: 2 new
+  PASS  newest first: operator licence
+  PASS  then the ZINARA renewal
+  PASS  both: Renewal uploaded · waiting · new
+  PASS  both name the owner
+
+▶ 58b. Admin UI: bell badge 2 → centred popup, rows newest first, badge clears
+  PASS  bell badge shows 2
+  PASS  popup is centred
+  PASS  row 1: operator licence, renewal, waiting, NEW
+  PASS  row 2: ZINARA renewal + owner
+  FAIL  summary: N waiting · 2 new
+  PASS  badge cleared once the popup opened
+  PASS  DB: seen time saved for this admin
+
+▶ 58c. 'Open & check' on the ZINARA row → Equipment tab, renewal box in view; verify it there
+  PASS  Equipment tab open with the ZINARA renewal box visible
+  PASS  DB: renewal verified, it's the only ZINARA now
+
+▶ 58d. Popup after the check: gone from 'Still waiting', Verified under 'All uploads'; pagination
+  PASS  ZINARA row left 'Still waiting'
+  PASS  'All uploads': the ZINARA row shows Verified
+  PASS  pagination shown (many uploads)
+  PASS  page 2 opens
+  PASS  page 2 has rows
+
+▶ 58d2. 'Open & check' fades the row (this admin), it no longer counts as new
+  FAIL  landed on the Operators tab at the operator's licence box
+  PASS  operator row shows faded
+  FAIL  …with 'Opened' and 'Open again'
+
+▶ 58d3. Owner changes only the date of a verified paper → 'New expiry date (was …)' at the change time
+  FAIL  date change saved  → No allowed fields changed
+  FAIL  history: date change recorded (was missing for operators)
+  FAIL  row: New expiry date, new date + was-date
+  FAIL  row time = when the date changed, not the old upload
+  FAIL  a new change shows as NEW again (not faded)
+
+▶ 58e. Simba Tasker module: no bell
+  FAIL  bell hidden in the Simba Tasker module
+  PASS  s58-admin: no page/console errors
+  PASS  s58-admin: no 5xx
+
+24/33 passed
+
+TOTAL 2960 passed, 15 failed
+  FAIL results-s18-uploads-more.js.json: 18a. Add truck: corrupt photo refused by the server with a message :: stage crashed: page.waitForResponse: Timeout 45000ms exceeded while waiting for event "response"
+  FAIL results-s34-client-fixes.js.json: 34f. Tax certificate: expiry optional, past date refused, owner ID still needs one :: sign-up: tax expiry says optional
+  FAIL results-s34-client-fixes.js.json: 34f. Tax certificate: expiry optional, past date refused, owner ID still needs one :: sign-up: tax certificate saved with no expiry
+  FAIL results-s40-client-points-nov17.js.json: 40 2a/3. Owner unit page: real capacity, one status, no bare 'regular' :: only one status chip in the header
+  FAIL results-s5-cab.js.json: 5. Owner adds a cab (UI) :: stage crashed
+  FAIL results-s58-admin-doc-alerts.js.json: 58b. Admin UI: bell badge 2 → centred popup, rows newest first, badge clears :: summary: N waiting · 2 new
+  FAIL results-s58-admin-doc-alerts.js.json: 58d2. 'Open & check' fades the row (this admin), it no longer counts as new :: landed on the Operators tab at the operator's licence box
+  FAIL results-s58-admin-doc-alerts.js.json: 58d2. 'Open & check' fades the row (this admin), it no longer counts as new :: …with 'Opened' and 'Open again'
+  FAIL results-s58-admin-doc-alerts.js.json: 58d3. Owner changes only the date of a verified paper → 'New expiry date (was …)' at the change time :: date change saved
+  FAIL results-s58-admin-doc-alerts.js.json: 58d3. Owner changes only the date of a verified paper → 'New expiry date (was …)' at the change time :: history: date change recorded (was missing for operators)
+  FAIL results-s58-admin-doc-alerts.js.json: 58d3. Owner changes only the date of a verified paper → 'New expiry date (was …)' at the change time :: row: New expiry date, new date + was-date
+  FAIL results-s58-admin-doc-alerts.js.json: 58d3. Owner changes only the date of a verified paper → 'New expiry date (was …)' at the change time :: row time = when the date changed, not the old upload
+  FAIL results-s58-admin-doc-alerts.js.json: 58d3. Owner changes only the date of a verified paper → 'New expiry date (was …)' at the change time :: a new change shows as NEW again (not faded)
+  FAIL results-s58-admin-doc-alerts.js.json: 58e. Simba Tasker module: no bell :: bell hidden in the Simba Tasker module
+  FAIL results-s8-ops.js.json:  :: stage crashed
