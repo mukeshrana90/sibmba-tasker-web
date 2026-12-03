@@ -1,8 +1,9 @@
 /* Stage 53 — app version control + maintenance (doc 17).
  *  a API: X-Version-Control / X-App-Platform headers, ?app_version= on the 4 profile APIs,
  *     APP_BLOCKED (UPDATE_REQUIRED / MAINTENANCE), app_control "available", installed version saved
- *  b Old apps (no flag): pass while blocking is OFF, APP_BLOCKED when ON; login, sign-up checks,
- *     payments, Google/Apple/Twilio callbacks, health and admin are never blocked
+ *  b Old apps (no flag): pass while blocking is OFF, APP_BLOCKED (old-build shape, doc 19) when ON;
+ *     sign-in stops old builds only; payments, Google/Apple/Twilio callbacks, logout, health and
+ *     admin are never blocked
  *  c Maintenance per platform; /app/status
  *  d Web: sends both headers; maintenance overlay covers the page, can't be closed (Esc, clicks,
  *     navigation), page behind is inert; Try again clears it once maintenance is off
@@ -30,6 +31,8 @@ async function call(method, p, { token, body, headers = {} } = {}) {
   }
 }
 const blocked = (r) => r?.success === false && r?.data?.code === "APP_BLOCKED";
+// doc 19: old builds (no flag) get the block as status_code 400 + data [] with the details on top
+const oldBlocked = (r) => r?.success === false && r?.status_code === 400 && r?.code === "APP_BLOCKED" && Array.isArray(r?.data);
 const outbox = () =>
   require("fs")
     .readFileSync(require("path").join(__dirname, "outbox.jsonl"), "utf8")
@@ -86,15 +89,25 @@ const outbox = () =>
     r = await setSettings({ block_legacy: true });
     L.check(r.success && r.data.changes.some((c) => /Block apps without version header: ON/.test(c)), "admin turns blocking ON (history line written)", r.data?.changes);
     r = await call("GET", "/customer/getProfile", { token: cust.token, headers: OLD_ANDROID });
-    L.check(blocked(r) && r.data.reason === "UPDATE_REQUIRED" && r.data.platform === "android", "old Android app → APP_BLOCKED (platform guessed from okhttp)", r);
+    L.check(oldBlocked(r) && r.reason === "UPDATE_REQUIRED" && r.platform === "android", "old Android app → APP_BLOCKED in the old-build shape (platform guessed from okhttp)", r);
     r = await call("GET", "/customer/getProfile", { token: cust.token, headers: { "User-Agent": "SimbaTasker/4 CFNetwork/1490 Darwin/23.2.0" } });
-    L.check(blocked(r) && r.data.platform === "ios" && /apps\.apple\.com/.test(r.data.store_url || ""), "old iOS app → APP_BLOCKED with the App Store link", r.data);
+    L.check(oldBlocked(r) && r.platform === "ios" && /apps\.apple\.com/.test(r.store_url || ""), "old iOS app → APP_BLOCKED with the App Store link", r);
     r = await call("GET", "/customer/getProfile?app_version=1.2.0", { token: cust.token, headers: NEW_ANDROID });
     L.check(r.success, "new app with the flag still works", r);
-    const never = [
+    // doc 19: sign-in APIs stop OLD builds (they show the message on the login screen) but not new ones
+    const signIn = [
       ["POST", "/customer/auth/login", { email: `nobody-${tag}@e2e.example.com`, password: "x" }, "customer login"],
       ["POST", "/logistics/auth/login", { email: `nobody-${tag}@e2e.example.com`, password: "x" }, "logistics login"],
       ["POST", "/user/check-available", { email: `nobody-${tag}@e2e.example.com` }, "sign-up taken check"],
+    ];
+    for (const [m, p, body, name] of signIn) {
+      r = await call(m, p, { body, headers: OLD_ANDROID });
+      L.check(oldBlocked(r), `old app, blocking ON: ${name} (${p}) → blocked with the update message`, r);
+      r = await call(m, p, { body, headers: NEW_ANDROID });
+      L.check(!blocked(r) && !oldBlocked(r), `new app, blocking ON: ${name} still reaches its controller`, r);
+    }
+    const never = [
+      ["POST", "/customer/auth/logOut", null, "logout"],
       ["GET", "/customer/Mywallet", null, "wallet"],
       ["POST", "/customer/check_payment_status", {}, "payment status"],
       ["POST", "/service/addSubscription", {}, "Google / Apple subscription webhook"],
@@ -102,8 +115,9 @@ const outbox = () =>
       ["GET", "/equipment/health", null, "health"],
     ];
     for (const [m, p, body, name] of never) {
-      r = await call(m, p, { token: p.includes("Mywallet") || p.includes("check_payment") ? cust.token : undefined, body, headers: OLD_ANDROID });
-      L.check(!blocked(r), `old app, blocking ON: ${name} (${p}) is never blocked`, r);
+      const tok = p.includes("logOut") ? (await L.makeCustomer(`vc-bye-${tag}`, 1)).token : p.includes("Mywallet") || p.includes("check_payment") ? cust.token : undefined;
+      r = await call(m, p, { token: tok, body, headers: OLD_ANDROID });
+      L.check(!blocked(r) && !oldBlocked(r), `old app, blocking ON: ${name} (${p}) is never blocked`, r);
     }
     r = await call("GET", "/admin/app-version", { token: ADMIN });
     L.check(r.success, "admin API is never blocked", r);
