@@ -366,7 +366,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
     }
 
     // ── Resend
-    L.sec("22l. Resend: a failed WhatsApp send keeps the first code; a working one replaces it");
+    L.sec("22l. Resend: a failed WhatsApp send goes by SMS (3 Dec); a working one goes by WhatsApp");
     {
       // Numbers starting +26371888 fail on WhatsApp only (MOCK_FAIL_WA_TO)
       const fix = async (tag, role, phone) => {
@@ -384,7 +384,10 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
         t0 = F.nowIso();
         r = await L.api("POST", route, { body: { user_id: String(id), type: 3, email: emailsS(tag) } });
         let u = await user(id);
-        L.check(r?.success === false && Number(u.whatsapp_otp) === 3333 && Number(u.email_otp) === 1111 && Number(u.phone_otp) === 2222, `${route}: failed WhatsApp → refused, first code still valid`, { m: r?.message, w: u.whatsapp_otp });
+        // 3 Dec 2026: a failed WhatsApp code now goes by SMS (same code) instead of being refused
+        await sleep(400);
+        const smsBack = F.outbox(t0).filter((m) => m.channel === "sms" && m.ok && String(m.to).endsWith(badPhone));
+        L.check(r?.success !== false && smsBack.length === 1 && String(smsBack[0].body || "").includes(String(u.whatsapp_otp)), `${route}: failed WhatsApp → the same code by SMS`, { m: r?.message, w: u.whatsapp_otp, sms: smsBack.map((x) => x.body) });
         const failed = F.outbox(t0).filter((m) => m.channel === "whatsapp" && !m.ok);
         L.check(failed.length >= 1, `${route}: the send really was attempted and failed`, failed.length);
         const okPhone = C.phone(`s22-resend-${tag}`);

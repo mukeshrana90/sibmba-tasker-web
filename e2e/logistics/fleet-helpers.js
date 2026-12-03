@@ -38,6 +38,8 @@ async function makeOwner(p, { createdDaysAgo = 0, approve = true, verifyBusiness
     await d.collection("users").insertOne({
       _id, email, full_name: p.name, company_name: p.company || `${p.name} Transport`, role: 4, owner_id: null,
       country_code: p.cc, phone_number: p.phone, email_verified: 1, account_verified: 1, is_completeProfile: 1, is_deleted: 0,
+      // 3 Dec 2026: a fixture phone counts as already confirmed by code (phone_required only for unverified numbers)
+      phone_verified: p.phone ? 1 : 0,
       logistics_approval: { status: "pending", reason: "", submitted_at: new Date() }, createdAt, updatedAt: new Date(), ...extra,
     });
     u = { _id };
@@ -93,6 +95,7 @@ async function makeOperator(owner, p, { assets = [], verify = true, face = 2, li
     await d.collection("users").insertOne({
       _id, email: p.email, full_name: p.name, role: 4, owner_id: OID(owner._id), country_code: p.cc, phone_number: p.phone,
       email_verified: 1, account_verified: 1, is_completeProfile: 1, is_deleted: 0, createdAt: new Date(), updatedAt: new Date(),
+      phone_verified: p.phone ? 1 : 0,
     });
     u = { _id };
   }

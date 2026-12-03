@@ -1,166 +1,37 @@
 {
-  "RUN": "5sst85",
+  "RUN": "7hw1qt",
   "tags": {
-    "cust.5sst85": {
+    "cust.7hw1qt": {
       "kind": "customer",
       "i": 0
     },
-    "prov.5sst85": {
-      "kind": "provider",
-      "i": 0
-    },
-    "corp.5sst85": {
-      "kind": "corporate",
-      "i": 0
-    },
-    "mail.cust.5ta8lf": {
+    "cust.s22.7hw1qt": {
       "kind": "customer",
       "i": 1
     },
-    "ob.cust.5tb5pa": {
+    "cust2.s22.7hw1qt": {
       "kind": "customer",
       "i": 2
     },
-    "prov.sk.5sst85": {
-      "kind": "provider",
-      "i": 1
-    },
-    "fp.corp.5tpemp": {
+    "fp.corp.7i4yiu": {
       "kind": "corporate",
-      "i": 1
+      "i": 0
     },
-    "fp.cust.5tpemp": {
+    "fp.cust.7i4yiu": {
       "kind": "customer",
       "i": 3
     },
-    "up.cust.5tpoiy": {
+    "signup.taken.7i591y": {
       "kind": "customer",
       "i": 4
     },
-    "up2.cust.5tqrvn": {
+    "s38-cust-7hw1qt": {
       "kind": "customer",
       "i": 5
-    },
-    "auth.spin.5tteb9": {
-      "kind": "customer",
-      "i": 6
-    },
-    "cust.s20.5sst85": {
-      "kind": "customer",
-      "i": 7
-    },
-    "cust.s21.5sst85": {
-      "kind": "customer",
-      "i": 8
-    },
-    "cust.s22.5sst85": {
-      "kind": "customer",
-      "i": 9
-    },
-    "cust2.s22.5sst85": {
-      "kind": "customer",
-      "i": 10
-    },
-    "cust.s23.5sst85": {
-      "kind": "customer",
-      "i": 11
-    },
-    "corp.s23.5sst85": {
-      "kind": "corporate",
-      "i": 2
-    },
-    "s24-hero-5sst85": {
-      "kind": "customer",
-      "i": 12
-    },
-    "s24-post-5sst85": {
-      "kind": "customer",
-      "i": 13
-    },
-    "s25-5sst85": {
-      "kind": "customer",
-      "i": 14
-    },
-    "s29-5sst85": {
-      "kind": "customer",
-      "i": 15
-    },
-    "s30-5sst85": {
-      "kind": "customer",
-      "i": 16
-    },
-    "s31-5sst85": {
-      "kind": "customer",
-      "i": 17
-    },
-    "s33-customer-5sst85": {
-      "kind": "customer",
-      "i": 18
-    },
-    "s33-provider-5sst85": {
-      "kind": "provider",
-      "i": 2
-    },
-    "s33-corporate-5sst85": {
-      "kind": "corporate",
-      "i": 3
-    },
-    "s33-small-5sst85": {
-      "kind": "customer",
-      "i": 19
-    },
-    "s34-5sst85": {
-      "kind": "customer",
-      "i": 20
-    },
-    "s34-prov-5sst85": {
-      "kind": "provider",
-      "i": 3
-    },
-    "s35-5sst85": {
-      "kind": "customer",
-      "i": 21
-    },
-    "s36-5sst85": {
-      "kind": "customer",
-      "i": 22
-    },
-    "s37-customer-5sst85": {
-      "kind": "customer",
-      "i": 23
-    },
-    "s38-cust-5sst85": {
-      "kind": "customer",
-      "i": 24
-    },
-    "s39-cust-5sst85": {
-      "kind": "customer",
-      "i": 25
-    },
-    "s40-cust-5sst85": {
-      "kind": "customer",
-      "i": 26
-    },
-    "s41-cust-5sst85": {
-      "kind": "customer",
-      "i": 27
-    },
-    "signup.taken.5uilmb": {
-      "kind": "customer",
-      "i": 28
-    },
-    "s45.cust.5sst85": {
-      "kind": "customer",
-      "i": 29
-    },
-    "s50-5sst85mkhy": {
-      "kind": "customer",
-      "i": 30
     }
   },
   "next": {
-    "customer": 31,
-    "provider": 4,
-    "corporate": 4
+    "customer": 6,
+    "corporate": 1
   }
 }

@@ -17,6 +17,8 @@ import "./PhoneRequiredGate.css";
  * - otherwise (older accounts): "Remind me later" hides it for this browser session
  *   and a slim bar stays on top; the popup comes back on the next visit / sign-in.
  * The number is saved by the coded flow (/customer/phone/send-code + /verify).
+ * 3 Dec 2026: a saved number counts only once confirmed by code; `phone_unverified`
+ * switches the popup to "Verify your phone number" with that number filled in.
  * Customers (role 1) never see it — their phone stays optional.
  */
 const ROLES = ["2", "3", "4"];
@@ -65,7 +67,14 @@ export default function PhoneRequiredGate() {
       const r = await Api.get("/customer/getProfile");
       const u = r?.data?.data;
       if (!r?.data?.success || !u) return;
-      setState({ required: Boolean(u.phone_required), strict: Boolean(u.phone_strict), country_code: u.country_code || "" });
+      setState({
+        required: Boolean(u.phone_required),
+        strict: Boolean(u.phone_strict),
+        // 3 Dec 2026: a saved number that was never confirmed by code is verified here
+        unverified: Boolean(u.phone_unverified),
+        country_code: u.country_code || "",
+        phone_number: u.phone_unverified ? String(u.phone_number || "") : "",
+      });
     } catch {
       /* offline — try again on the next page */
     }
@@ -121,7 +130,7 @@ export default function PhoneRequiredGate() {
     return (
       <div className="phone-gate-bar" role="status" data-testid="phone-required-bar">
         <span>
-          <b>Add your phone number.</b> It&apos;s required for business accounts.
+          <b>{state.unverified ? "Verify your phone number." : "Add your phone number."}</b> It&apos;s required for business accounts.
         </span>
         <button type="button" onClick={() => setLaterFor("")} data-testid="phone-required-bar-add">
           Add now
@@ -148,11 +157,15 @@ export default function PhoneRequiredGate() {
             <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z" />
           </svg>
         </div>
-        <h2 className="phone-gate__title">Add your phone number</h2>
+        <h2 className="phone-gate__title" data-testid="phone-required-title">
+          {state.unverified ? "Verify your phone number" : "Add your phone number"}
+        </h2>
         <p className="phone-gate__text">
-          A phone number is required for business accounts. {who} We&apos;ll send a code to check it.
+          {state.unverified
+            ? `Your phone number hasn't been confirmed yet. ${who} Check the number below and we'll send a code to confirm it.`
+            : `A phone number is required for business accounts. ${who} We'll send a code to check it.`}
         </p>
-        <ProfilePhoneField bare countryCode={state.country_code} phoneNumber="" onChanged={onAdded} />
+        <ProfilePhoneField bare countryCode={state.country_code} phoneNumber="" startNumber={state.phone_number} onChanged={onAdded} />
         <div className="phone-gate__foot">
           {state.strict ? (
             <button type="button" className="btn btn-link phone-gate__signout" onClick={signOut} data-testid="phone-required-signout">

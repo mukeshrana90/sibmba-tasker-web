@@ -116,7 +116,9 @@ async function flip(a, c, wantOn) {
     L.check(r.ok, "day 0 owner: job update sent (trial)", r);
     r = sendWa(st.operator._id, "new_job", vars.operator(jobId), { category: "essential" });
     L.check(r.ok, "operator new-job alert sent (essential)", r);
-    const toFleet = (m) => [String(st.owner.phone), String(st.operator.phone)].some((ph) => String(m.to).endsWith(ph));
+    // 3 Dec 2026: read the numbers from the DB — the phone gate may have replaced the sign-up number
+    const fleetPhones = (await (await L.db()).collection("users").find({ _id: { $in: [st.owner._id, st.operator._id].map((x) => new L.mongoose.Types.ObjectId(x)) } }).project({ phone_number: 1 }).toArray()).map((u) => String(u.phone_number));
+    const toFleet = (m) => [String(st.owner.phone), String(st.operator.phone), ...fleetPhones].some((ph) => String(m.to).endsWith(ph));
     L.check(outbox(t0).filter((m) => m.channel === "whatsapp" && m.ok && toFleet(m)).length === 2, "2 WhatsApps in the outbox");
     const ownerOid = new L.mongoose.Types.ObjectId(String(st.owner._id));
     await d.collection("users").updateOne({ _id: ownerOid }, { $set: { "logistics_plan.trial_ends_at": new Date(Date.now() - 864e5) } });
