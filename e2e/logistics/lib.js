@@ -690,11 +690,15 @@ async function makeCustomer(tag, role = 1) {
   const person = castPersonFor(tag, role);
   const email = person.email;
   const ex = await User.findOne({ email });
-  if (ex) return { _id: String(ex._id), email, role, token: tokenFor(ex._id), name: person.name, phone: ex.phone_number, cc: ex.country_code };
+  if (ex) {
+    // 3 Dec 2026: a fixture phone counts as verified (only verified numbers are "taken")
+    if (ex.phone_number && ex.phone_verified !== 1) await User.updateOne({ _id: ex._id }, { $set: { phone_verified: 1 } });
+    return { _id: String(ex._id), email, role, token: tokenFor(ex._id), name: person.name, phone: ex.phone_number, cc: ex.country_code };
+  }
   const u = await User.create({
     email, full_name: person.name, ...(person.company && role !== 1 ? { company_name: person.company } : {}), role,
     country_code: person.cc, phone_number: person.phone,
-    email_verified: 1, account_verified: 1, is_completeProfile: 1, password: "Passw0rd!",
+    email_verified: 1, account_verified: 1, is_completeProfile: 1, password: "Passw0rd!", phone_verified: person.phone ? 1 : 0,
   });
   return { _id: String(u._id), email, role, token: tokenFor(u._id), name: person.name, phone: person.phone, cc: person.cc };
 }

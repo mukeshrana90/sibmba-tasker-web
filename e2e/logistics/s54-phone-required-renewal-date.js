@@ -204,7 +204,7 @@ async function waitCode(since, phoneTail, timeout = 15000) {
     const owners2 = await L.api("GET", `/admin/logistics/owners?page=1&limit=100&search=${encodeURIComponent(emails.owner)}&phone=missing`, { token: at });
     L.check(!(owners2?.data?.user || []).some((x) => String(x._id) === owner._id), "owner with a phone not listed");
     const provs = await L.api("GET", `/admin/getServiceUsers?page=1&limit=10&search=&type=&phone=missing`, { token: at });
-    L.check(Array.isArray(provs?.data?.user) && provs.data.user.every((x) => !String(x.phone_number || "").replace(/\D/g, "")), "providers phone=missing: every row has no phone", provs?.data?.user?.length);
+    L.check(Array.isArray(provs?.data?.user) && provs.data.user.every((x) => !String(x.phone_number || "").replace(/\D/g, "") || Number(x.phone_verified) !== 1), "providers phone=missing: every row has no phone or an unverified one (3 Dec)", provs?.data?.user?.length);
 
     L.sec("54.2e Reminder: in-app + email once, not again within 3 days; skipped once a phone is added");
     t0 = new Date().toISOString();
@@ -212,7 +212,7 @@ async function waitCode(since, phoneTail, timeout = 15000) {
     L.check(r?.sent === 1, "one reminder (older owner only: provider has a phone now, customer exempt)", r);
     // the model is registered as " Notifications" — ask it, not a guessed collection name
     const notif = F.backend(`const N=require("./src/models/Notifications");const n=await N.findOne({receiver_id:"${oldOwner._id}",type:"phone_missing"}).lean();return n&&{title:n.title}`);
-    L.check(notif?.title === "Add your phone number", "in-app notification 'Add your phone number'", notif);
+    L.check(notif?.title === "Add or verify your phone number", "in-app notification 'Add or verify your phone number' (3 Dec wording)", notif);
     L.check(F.outbox(t0).some((m) => m.channel === "email" && String(m.to).toLowerCase() === emails.old), "email sent", F.outbox(t0).map((m) => `${m.channel}:${m.to}`));
     r = F.backend(`return require("./src/utils/phoneReminderScheduler").processPhoneReminders({userIds:[require("mongoose").Types.ObjectId.createFromHexString("${oldOwner._id}")]})`);
     L.check(r?.sent === 0, "same day again → nothing", r);

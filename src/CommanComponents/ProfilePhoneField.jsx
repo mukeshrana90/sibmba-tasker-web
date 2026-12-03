@@ -12,11 +12,12 @@ import { leadingZeroError } from "../utils/logisticsPhone";
  * Shows the stored number; "Change" sends a code to the NEW number
  * (WhatsApp or SMS) and saves it only after the code is verified.
  */
-export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged, bare = false }) {
+export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged, bare = false, startNumber = "" }) {
   const dispatch = useDispatch();
   // 1 Dec 2026: `bare` = only the add steps, always open (PhoneRequiredGate popup)
   const [open, setOpen] = useState(bare);
-  const [next, setNext] = useState({ country_code: countryCode || DEFAULT_COUNTRY_CODE, phone_number: "" });
+  // 3 Dec 2026: `startNumber` = a saved but unverified number, filled in so the user only confirms it
+  const [next, setNext] = useState({ country_code: countryCode || DEFAULT_COUNTRY_CODE, phone_number: startNumber || "" });
   const [channel, setChannel] = useState("whatsapp");
   const [sent, setSent] = useState(null); // { phone_masked, channel }
   const [otp, setOtp] = useState("");
@@ -38,7 +39,7 @@ export default function ProfilePhoneField({ countryCode, phoneNumber, onChanged,
     setOtp("");
     setError("");
     setWait(0);
-    setNext({ country_code: countryCode || DEFAULT_COUNTRY_CODE, phone_number: "" });
+    setNext({ country_code: countryCode || DEFAULT_COUNTRY_CODE, phone_number: startNumber || "" });
   };
 
   const sendCode = async () => {
